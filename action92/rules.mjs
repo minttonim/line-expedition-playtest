@@ -8,6 +8,12 @@ export function swap(board,a,b){const n=board.slice();[n[a],n[b]]=[n[b],n[a]];re
 export function shift(board,index,axis,direction,rules){const n=board.slice(),d=direction>0?1:-1;const row=Math.floor(index/rules.columns),col=index%rules.columns;if(axis==='row'){for(let c=0;c<rules.columns;c++)n[row*rules.columns+(c+d+rules.columns)%rules.columns]=board[row*rules.columns+c];}else{for(let r=0;r<rules.rows;r++)n[((r+d+rules.rows)%rules.rows)*rules.columns+col]=board[r*rules.columns+col];}return n;}
 export function matchRuns(board,rules){const runs=[],isItem=v=>v>=rules.colors&&v<rules.colors+3;for(const axis of ['row','column']){const count=axis==='row'?rules.rows:rules.columns,length=axis==='row'?rules.columns:rules.rows;for(let lane=0;lane<count;lane++)for(let color=0;color<rules.colors;color++){let cells=[];const flush=()=>{if(cells.length>=3&&cells.filter(i=>board[i]===color).length>=2)runs.push({color,cells:cells.slice(),axis});cells=[];};for(let step=0;step<length;step++){const i=axis==='row'?lane*rules.columns+step:step*rules.columns+lane;if(board[i]===color||isItem(board[i]))cells.push(i);else flush();}flush();}}return runs;}
 export function detect(board,rules){return detectRuns(board,rules,matchRuns(board,rules));}
+// A final gather/forge earns its own hits, never an unrelated line in a refill.
+export function detectSkillMatch(board,rules,changed){
+ const targets=new Set(changed);
+ const runs=matchRuns(board,rules).filter(run=>run.cells.some(i=>targets.has(i)));
+ return detectRuns(board,rules,runs);
+}
 function detectRuns(board,rules,runs,spentItems){
 const lines=runs.filter(x=>x.cells.length>=rules.lineLength),small=runs.filter(x=>x.cells.length<rules.lineLength);
 const lineCells=[...new Set(lines.flatMap(x=>x.cells))],claimed=new Set(lineCells);
