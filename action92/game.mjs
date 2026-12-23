@@ -1,7 +1,7 @@
 import {canFinishSettlement,readyAtTimeUp,canStartFinisher} from './settlement.mjs?v=action95';
 import {showExtraPuzzleVFX,showForge} from './extra-vfx.mjs?v=action92';
 import * as standardRoster from './roster.mjs?v=action89';
-import {connectedShapeTrace} from './shape-trace.mjs?v=action89';
+import {connectedShapeTrace,burstSteps} from './shape-trace.mjs?v=action97';
 import {SHAPE_RECIPES,ALL_CLEAR_RECIPE} from './recipes.mjs?v=action89';
 import {createComboState,comboFraction,comboCount,beginComboProcessing,addComboHit,endComboProcessing} from './combo.mjs?v=action91';
 import * as standardSkills from './skills.mjs?v=action89';
@@ -13,7 +13,7 @@ const {HEROES,EXTRA_PREP_SKILLS,EXTRA_SKILLS,chargePartyForCells,planExtraSkill,
 const {PREP_SKILLS:BASE_PREP,SKILLS:BASE_SKILLS,SKILL_CHARGE,chargeOverTime,skillAvailability,applyPuzzlePlan,planTargetSkill:basePlanTarget,randomSkillTarget:baseRandomTarget}=skills;
 const sample=new URLSearchParams(location.search).get('sample');
 const finalDemo=sample==='last';
-const historyKey=finalDemo?'line-last-skill-demo-'+(lab?'lab':'base'):lab?'skill-lab-history-v1':'line-lab-history-v1';
+const historyKey=sample==='lines'?'line-burst-demo-'+(lab?'lab':'base'):finalDemo?'line-last-skill-demo-'+(lab?'lab':'base'):lab?'skill-lab-history-v1':'line-lab-history-v1';
 function sealedColor(){return lab?roster.activeSeal(state.seal,state.paused?state.pauseAt:clock()):null;}
 function stoneSrc(color){return 'assets/stone-'+color+(color>=6?'-v2':color===4?'-unified-v4':'-unified-v1')+'.png';}
 import {DEFAULT_RULES,seededRandom,newBoard,adjacent,swap,shift,detect,detectPrepared,openMatchWindow,detectSkillMatch,detectSkillClear,collapse,scoreDetection,rating} from './rules.mjs?v=action96';
@@ -39,7 +39,7 @@ function battleElapsed(){if(state.settling)return state.rules.battleSeconds+Math
 function startNew(random=false){if(new Set([0,1,2].map(slot=>$('#partySlot'+slot).value)).size!==3){toast('서로 다른 동료 3명을 골라 주세요.');return;}if(state&&!state.finished&&state.phase==='battle'&&battleElapsed()>3)record(false,'abandoned');generation++;pointer=null;$('.seal-badge')?.remove();$('#game').classList.remove('settling');$('.action-announcement')?.remove();$$('.puzzle-vfx-layer,.puzzle-pop,.skill-cutin,.damage-float').forEach(el=>el.remove());clearTimeout(freeResolveTimer);$('#chainDamage')?.remove();$$('.attack-number').forEach(el=>el.remove());if(random)$('#seedInput').value=1+Math.floor(Math.random()*999999);const chosen=[0,1,2].map(slot=>Number($('#partySlot'+slot).value));if(new Set(chosen).size!==3){toast('서로 다른 동료 3명을 골라 주세요.');return;}party=chosen;PREP_SKILLS=party.map(h=>allPrep[h]);SKILLS=party.map(h=>allSkills[h]);renderParty();const rules=getConfig(),rng=seededRandom(rules.seed);rules.party=party.slice();rules.skillLab=lab;state={rules,rng,board:newBoard(rules,rng),hp:rules.enemyHP,phase:rules.prepEnabled?'prep':'battle',deadline:clock()+(rules.prepEnabled?rules.prepSeconds:rules.battleSeconds)*1000,paused:false,pauseRemaining:0,locked:false,finished:false,paintStock:3,leaderUsed:false,totalDamage:0,lineDamage:0,lineCount:0,matchCount:0,moves:0,prepMoves:0,prepUsed:0,maxChain:0,maxCombo:0,chain:0,emptyMoves:0,pauses:0,charges:Array(3).fill(lab||finalDemo?100:SKILL_CHARGE.initial),events:[],recordId:null};state.prepAim=false;state.skillTarget=null;state.skillTick=clock();state.casting=[false,false,false];state.skillQueue=[];state.finishers=[];state.autoHero=null;state.timeoutScore=null;state.autoUses=0;state.pendingInput=false;state.directMatch=null;state.fullBoardHit=null;state.finalClear=false;state.skillDamage=0;state.skillUses=[0,0,0];state.combo=0;state.rawAttackDamage=0;state.comboState=createComboState(rules.comboWindow*1000);state.feverUntil=0;state.score=0;state.resolving=false;state.resolvePending=false;state.pendingVisual=new Map();hideSwap();state.fallUntil=0;state.visualUntil=0;state.pendingAttacks=0;state.settling=false;state.settlementStartedAt=0;state.settlementPauseAt=0;$('#board').replaceChildren();$('#board').classList.remove('shift-preview');$('#board').dataset.audit='[]';state.ids=state.board.map((_,i)=>String(i));state.nextId=42;lastCountdown=null;$('#game').querySelector('.phase-countdown')?.remove();selected=null;paint=null;leaderRemaining=0;$('#screenOverlay').hidden=true;$('#pauseBtn').textContent='Ⅱ';$('#modeTitle').textContent=modeNames[rules.mode];$('#modeDescription').textContent=modeDescriptions[rules.mode];$('#battleBanner').textContent=rules.prepEnabled?'첫 공격을 준비하세요':'';$('#statusText').textContent=finalDemo?'마지막 5초 체험 · 남은 READY 스킬은 0초에 자동 발동해요.':rules.prepEnabled?'원하는 두 돌을 자유롭게 교환해 첫 라인을 준비하세요.':'라인은 강하게, 3매치는 짧게 공격해요.';state.warmup=true;render();announceEntry(state.phase);$('.apply-note').textContent='현재 조건이 적용되어 있어요.';setTimeout(()=>{if(!state.finished&&!state.paused)$('#battleBanner').textContent='';},1900);}
 function auditResolution(entry){const board=$('#board');let log=[];try{log=JSON.parse(board.dataset.audit||'[]');}catch{}log.push(entry);board.dataset.audit=JSON.stringify(log.slice(-20));}
 function render(){renderBoard();renderHUD();renderTools();}
-function renderBoard(falling=false,previous=null,action=null){const board=$('#board'),valid=new Set(state.ids),existing=new Map([...board.querySelectorAll('.tile')].map(el=>[el.dataset.uid,el]));for(const [uid,el]of existing)if(!valid.has(uid))el.remove();board.classList.toggle('locked',state.locked||state.finished||state.paused);state.board.forEach((color,i)=>{let button=existing.get(state.ids[i]);if(!button){button=document.createElement('button');const img=document.createElement('img');img.alt='';img.draggable=false;button.append(img);}button.classList.add('tile');button.classList.toggle('selected',selected===i);button.classList.toggle('falling',falling);button.classList.remove('leader-target','item-stone');button.dataset.index=i;button.dataset.color=color;if(leaderRemaining&&color!==(HEROES[party[state.rules.leaderHero]].color)&&color<state.rules.colors)button.classList.add('leader-target');button.dataset.uid=state.ids[i];for(const cls of state.pendingVisual.get(state.ids[i])||[])button.classList.add(cls);button.style.setProperty('--row',Math.floor(i/state.rules.columns));button.setAttribute('aria-label',`${Math.floor(i/state.rules.columns)+1}행 ${i%state.rules.columns+1}열 ${names[color]} 돌`);button.setAttribute('aria-pressed',String(selected===i));button.disabled=state.finished||state.paused||state.settling;const img=button.querySelector('img'),src=stoneSrc(color);if(img.getAttribute('src')!==src)img.src=src;if(color>=6)button.classList.add('item-stone');const at=board.querySelectorAll('.tile')[i];if(at!==button)board.insertBefore(button,at||null);});if(state.showSwap)previewSwap();if(previous){animateStones(board,previous,action);if(!action&&state.phase==='battle'){const at=clock(),duration=motionTime();state.fallUntil=at+duration;board.dataset.fallDuration=duration;auditResolution({stage:'drop',at,until:state.fallUntil,duration});}}$('#inputHint').textContent=state.settling?finalHint():state.skillTarget!==null?`${SKILLS[state.skillTarget].name} · ${SKILLS[state.skillTarget].axis==='row'?'행':'열'}을 선택하세요`:state.prepAim?'리더 스킬 · 정렬할 행을 선택하세요':leaderRemaining?`리더 스킬 · ${HEROES[party[state.rules.leaderHero]].attribute}로 바꿀 돌 ${leaderRemaining}개 선택`:paint!==null?`${names[paint]}로 바꿀 돌을 선택하세요`:(state.phase==='prep'?'자유 배치 · 원하는 두 돌을 탭하거나 드래그':hints[state.rules.mode]);}
+function renderBoard(falling=false,previous=null,action=null){const board=$('#board'),valid=new Set(state.ids),existing=new Map([...board.querySelectorAll('.tile')].map(el=>[el.dataset.uid,el]));for(const [uid,el]of existing)if(!valid.has(uid))el.remove();board.classList.toggle('locked',state.locked||state.finished||state.paused);state.board.forEach((color,i)=>{let button=existing.get(state.ids[i]);if(!button){button=document.createElement('button');const img=document.createElement('img');img.alt='';img.draggable=false;button.append(img);}button.classList.add('tile');button.classList.toggle('selected',selected===i);button.classList.toggle('falling',falling);button.classList.remove('leader-target','item-stone');button.dataset.index=i;button.dataset.color=color;if(leaderRemaining&&color!==(HEROES[party[state.rules.leaderHero]].color)&&color<state.rules.colors)button.classList.add('leader-target');button.dataset.uid=state.ids[i];for(const cls of state.pendingVisual.get(state.ids[i])||[])button.classList.add(cls);button.style.setProperty('--row',Math.floor(i/state.rules.columns));button.setAttribute('aria-label',`${Math.floor(i/state.rules.columns)+1}행 ${i%state.rules.columns+1}열 ${names[color]} 돌`);button.setAttribute('aria-pressed',String(selected===i));button.disabled=state.finished||state.paused||state.settling;const img=button.querySelector('img'),src=stoneSrc(color);if(img.getAttribute('src')!==src)img.src=src;if(color>=6)button.classList.add('item-stone');const at=board.querySelectorAll('.tile')[i];if(at!==button)board.insertBefore(button,at||null);});if(state.showSwap)previewSwap();if(previous){animateStones(board,previous,action);if(!action&&state.phase==='battle'){const at=clock(),duration=motionTime();state.fallUntil=at+duration;board.dataset.fallDuration=duration;auditResolution({stage:'drop',at,until:state.fallUntil,duration});}}$('#inputHint').textContent=state.settling?finalHint():state.skillTarget!==null?`${SKILLS[state.skillTarget].name} · ${SKILLS[state.skillTarget].axis==='row'?'행':'열'}을 선택하세요`:state.prepAim?'리더 스킬 · 정렬할 행을 선택하세요':leaderRemaining?`리더 스킬 · ${HEROES[party[state.rules.leaderHero]].attribute}로 바꿀 돌 ${leaderRemaining}개 선택`:paint!==null?`${names[paint]}로 바꿀 돌을 선택하세요`:(state.phase==='prep'?'자유 배치 · 원하는 두 돌을 탭하거나 드래그':sample==='lines'&&state.rules.seed===1026&&state.rules.mode==='shift'&&!state.moves?'왼쪽에서 네 번째 열을 위로 한 칸 밀어 보세요.':hints[state.rules.mode]);}
 function renderHUD(){if(lab)$('#refillSkills').disabled=state.phase==='prep'||state.paused||state.finished||state.settling;tickSkills();renderSkillHUD();renderPuzzleMeter();let time=remaining();$('#timer').textContent=state.finished?'0.0':time.toFixed(1);$('#phaseLabel').textContent=state.settling?'마무리':state.phase==='prep'?'준비':'전투';$('#phasePill').className='phase-pill'+(state.phase==='battle'?' battle':'')+(time<=10&&state.phase==='battle'?' urgent':'');$('#phaseBadge').textContent=state.settling?(state.autoHero!==null?'LAST SKILL':'FINISH'):state.phase==='prep'?'PREP':'BATTLE';$('#enemyFill').style.width=`${state.hp/state.rules.enemyHP*100}%`;$('#enemyValue').textContent=`${Math.max(0,state.hp).toLocaleString()} / ${state.rules.enemyHP.toLocaleString()}`;$('#lineCount').textContent=state.lineCount;$('#comboCount').textContent=state.combo;$('#totalDamage').textContent=state.totalDamage.toLocaleString();$('#lineShare').innerHTML=`${state.totalDamage?Math.round(state.lineDamage/state.totalDamage*100):0}<small>%</small>`;$('#moveCount').textContent=state.moves;for(let i=0;i<3;i++)$('#charge'+i).style.width=`${Math.min(100,state.charges[i])}%`;}
 function renderTools(){const prep=state.phase==='prep';$('#prepTools').classList.toggle('hidden',!prep);$('#paintStock').textContent=state.paintStock;$$('[data-paint]').forEach(b=>{b.classList.toggle('chosen',Number(b.dataset.paint)===paint&&!leaderRemaining);b.disabled=!prep||state.paintStock<=0||state.paused;});$('#leaderBtn').disabled=!prep||(state.leaderUsed&&!leaderRemaining)||state.paused;$('#leaderBtn').innerHTML=state.prepAim?'정렬할 행 선택':leaderRemaining?`${HEROES[party[state.rules.leaderHero]].attribute} 변환 ${leaderRemaining}칸 선택`:state.leaderUsed?'리더 사용 완료':PREP_SKILLS[state.rules.leaderHero].name;for(let h=0;h<3;h++)$('#card'+h).classList.toggle('active',h===state.rules.leaderHero&&(!!leaderRemaining||state.prepAim));$('#startBattleBtn').disabled=!prep||state.paused;$('#cancelToolBtn').hidden=paint===null&&!state.prepAim&&state.skillTarget===null;}
 function applyPaint(index){if(state.phase!=='prep'||paint===null||state.locked)return;if(remaining()<=0){startBattle();return;}if(leaderRemaining){if(state.board[index]===paint){toast('이미 같은 속성 돌이에요. 다른 돌을 골라 주세요.');return;}if(state.board[index]>=state.rules.colors){toast('아이템 대신 색깔 돌을 골라 주세요.');return;}state.leaderUsed=true;state.events.push({type:'leaderConvert',index,from:state.board[index]});const targetColor=paint;state.board[index]=targetColor;showPuzzleVFX(state.rules.leaderHero,'prep',[index],index);leaderRemaining--;if(!leaderRemaining){paint=null;$('#statusText').textContent='리더 변환을 마쳤어요. 남은 준비를 이어가세요.';}}else if(state.paintStock>0){state.board[index]=paint;state.paintStock--;paint=null;$('#statusText').textContent='색칠 완료. 준비 중에는 돌이 터지지 않아요.';}selected=null;render();const cell=$(`#board [data-index="${index}"]`);cell?.animate([{transform:'scale(.83)',filter:'brightness(1.4)'},{transform:'scale(1)',filter:'brightness(1)'}],{duration:230,easing:'ease-out'});}
@@ -208,7 +208,26 @@ if(plan.kind==='seal'){
 if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyPuzzlePlan(state.board,state.ids,plan),action={kind:plan.kind==='reorder'?'gather':'infuse'},duration=plan.kind==='reorder'?motionTime(action):650;state.board=applied.board;state.ids=applied.ids;state.directMatch=plan.shapeCells||plan.cells;state.fallUntil=Math.max(state.fallUntil,clock()+duration);renderBoard(false,previous,action);if(plan.kind==='createItems'){
   showForge($('#board'),plan.cells);
   state.visualUntil=Math.max(state.visualUntil,clock()+910);
- }else showPuzzleVFX(hero,'main',plan.shapeCells||plan.cells,plan.index??index);$('#statusText').textContent=SKILLS[hero].name+(plan.patternName?' · '+plan.patternName+' 조립!':plan.kind==='createItems'?' · 폭탄 + 십자 제작!':' 발동!');for(const i of plan.shapeCells||plan.cells){const cell=$('#board [data-index="'+i+'"]'),cls=plan.kind==='reorder'?'skill-gathered':'skill-forged';cell?.classList.add(cls);if(plan.kind==='createItems')cell?.querySelector('img').animate([{transform:'scale(.3)',filter:'brightness(1.8)'},{transform:'scale(1.22)',filter:'brightness(1.3)',offset:.6},{transform:'scale(1)',filter:'brightness(1)'}],{duration,easing:'ease-out'});setTimeout(()=>cell?.classList.remove(cls),1300);}state.events.push({type:'puzzleSkill',hero,plan,before,after:state.board.slice()});auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice(),idsBefore:[...previous.keys()],idsAfter:state.ids.slice()});renderHUD();if(!await delay(duration,token))return;}else{const found=detectSkillClear(detectionBoard(),state.rules,plan.cells),cells=found.allCells.filter(i=>!state.pendingVisual.has(state.ids[i])),ids=cells.map(i=>state.ids[i]),colors=cells.map(i=>state.board[i]);openWave(found,1);state.wave.skillIds=new Set(ids);for(const item of found.items||[])if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;mark(cells,'reserved');mark(cells,'skill-pending');mark(found.itemCells||[],'item-impact');if(plan.axis==='wave')labFx.showWave($('#board'),plan.path);else showPuzzleVFX(hero,'main',cells,index);if(found.allClear)connectLines($('#board'),[{cells,axis:'connected',color:3,recipe:ALL_CLEAR_RECIPE}]);const ordered=found.allClear?connectedShapeTrace(cells,state.rules.columns).order.map(i=>state.ids[i]):ids.slice().sort((a,b)=>party[hero]===2?state.ids.indexOf(b)-state.ids.indexOf(a):state.ids.indexOf(a)-state.ids.indexOf(b));if(!await delay(180,token))return;for(const uid of ordered){const i=state.ids.indexOf(uid);if(i>=0){state.wave.broken.add(uid);burst($('#board'),[i],state.board,true);mark([i],'clearing');}if(!await delay(plan.axis==='wave'?80:55,token))return;}if(!await delay(150,token))return;const allRemoved=await dropWave(token,hero);
+ }else showPuzzleVFX(hero,'main',plan.shapeCells||plan.cells,plan.index??index);$('#statusText').textContent=SKILLS[hero].name+(plan.patternName?' · '+plan.patternName+' 조립!':plan.kind==='createItems'?' · 폭탄 + 십자 제작!':' 발동!');for(const i of plan.shapeCells||plan.cells){const cell=$('#board [data-index="'+i+'"]'),cls=plan.kind==='reorder'?'skill-gathered':'skill-forged';cell?.classList.add(cls);if(plan.kind==='createItems')cell?.querySelector('img').animate([{transform:'scale(.3)',filter:'brightness(1.8)'},{transform:'scale(1.22)',filter:'brightness(1.3)',offset:.6},{transform:'scale(1)',filter:'brightness(1)'}],{duration,easing:'ease-out'});setTimeout(()=>cell?.classList.remove(cls),1300);}state.events.push({type:'puzzleSkill',hero,plan,before,after:state.board.slice()});auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice(),idsBefore:[...previous.keys()],idsAfter:state.ids.slice()});renderHUD();if(!await delay(duration,token))return;}else{const found=detectSkillClear(detectionBoard(),state.rules,plan.cells),cells=found.allCells.filter(i=>!state.pendingVisual.has(state.ids[i])),ids=cells.map(i=>state.ids[i]),colors=cells.map(i=>state.board[i]);openWave(found,1);state.wave.skillIds=new Set(ids);for(const item of found.items||[])if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;mark(cells,'reserved');mark(cells,'skill-pending');mark(found.itemCells||[],'item-impact');if(plan.axis==='wave')labFx.showWave($('#board'),plan.path);else showPuzzleVFX(hero,'main',cells,index);if(found.allClear)connectLines($('#board'),[{cells,axis:'connected',color:3,recipe:ALL_CLEAR_RECIPE}]);
+ const columns=state.rules.columns;
+ const ordered=cells.slice().sort((a,b)=>a-b);
+ const paths=[];
+ if(found.allClear){
+  paths.push({ids:ordered.map(i=>state.ids[i]),line:true,allClear:true});
+ }else{
+  const direct=new Set(plan.cells);
+  const primary=ordered.filter(i=>direct.has(i));
+  if(plan.axis==='cross'){
+   const row=Math.floor(plan.index/columns);
+   paths.push({ids:primary.filter(i=>Math.floor(i/columns)===row).map(i=>state.ids[i]),line:true});
+   paths.push({ids:primary.filter(i=>i%columns===plan.index%columns).map(i=>state.ids[i]),line:true});
+  }else paths.push({ids:primary.map(i=>state.ids[i]),line:true});
+  paths.push({ids:ordered.filter(i=>!direct.has(i)).map(i=>state.ids[i]),line:true,item:true});
+ }
+ const steps=burstSteps(paths,columns);
+ if(!await delay(180,token))return;
+ if(!await popSteps(steps,plan.axis==='wave'?80:55,token,false))return;
+ if(!await delay(150,token))return;const allRemoved=await dropWave(token,hero);
  if(!allRemoved)return;
  const removed=allRemoved.slice(0,ids.length);
  const feverMultiplier=removed.length?addCombo(1):(battleElapsed()<state.feverUntil?state.rules.feverMultiplier:1);renderPuzzleMeter();const damage=found.allClear?scoreDetection(found,state.rules,1,feverMultiplier).total:Math.round(removed.length*state.rules.matchPerTile*feverMultiplier);state.score+=damage;state.events.push({type:'puzzleSkill',hero,plan,before,cells:removed,removedIds:ids,after:state.board.slice(),damage});auditResolution({stage:'puzzleSkill',hero,plan,before,cells:removed,removedIds:ids,after:state.board.slice(),damage});launchAttack(damage,[hero],found.allClear,token,found.allClear?damage:0,true,{recipe:found.allClear?ALL_CLEAR_RECIPE.name+' ×'+ALL_CLEAR_RECIPE.multiplier:'',multiplier:feverMultiplier,baseScore:Math.round(damage/feverMultiplier)});}if(!state.finished){if(state.rules.mode==='free')scheduleFreeResolve(token);else resolve(token);}}finally{if(token===generation){state.casting[hero]=false;endComboProcessing(state.comboState,clock());renderHUD();renderTools();}}}
@@ -246,10 +265,49 @@ function refreshConnections(){
   if(live.length>1)drawConnection({...group,ids:live.map(i=>state.ids[i])},live);
  }
 }
-function clearGroups(found){if(found.allClear)return[{color:3,cells:found.allCells,axis:'connected',item:false,recipe:ALL_CLEAR_RECIPE}];const normal=found.allCells.filter(i=>!(found.itemCells||[]).includes(i)),left=new Set(normal),groups=[];while(left.size){const seed=left.values().next().value,cells=[seed],color=state.board[seed];left.delete(seed);for(let k=0;k<cells.length;k++)for(const j of [...left])if(state.board[j]===color&&adjacent(cells[k],j,state.rules.columns)){left.delete(j);cells.push(j);}const recipe=found.groups?.find(g=>g.cells.some(i=>cells.includes(i))&&g.multiplier>1);groups.push({color,cells,axis:'connected',item:false,recipe:recipe?{name:recipe.name,multiplier:recipe.multiplier}:null});}const extra=found.allCells.filter(i=>(found.itemCells||[]).includes(i));if(extra.length)groups.push({cells:extra,item:true});return groups;}
+function clearGroups(found){if(found.allClear)return[{color:3,cells:found.allCells,axis:'connected',item:false,allClear:true,recipe:ALL_CLEAR_RECIPE}];const normal=found.allCells.filter(i=>!(found.itemCells||[]).includes(i)),left=new Set(normal),groups=[];while(left.size){const seed=left.values().next().value,cells=[seed],color=state.board[seed];left.delete(seed);for(let k=0;k<cells.length;k++)for(const j of [...left])if(state.board[j]===color&&adjacent(cells[k],j,state.rules.columns)){left.delete(j);cells.push(j);}const recipe=found.groups?.find(g=>g.cells.some(i=>cells.includes(i))&&g.multiplier>1);groups.push({color,cells,axis:'connected',item:false,recipe:recipe?{name:recipe.name,multiplier:recipe.multiplier}:null});}const extra=found.allCells.filter(i=>(found.itemCells||[]).includes(i));if(extra.length)groups.push({cells:extra,item:true});return groups;}
 async function previewClearWave(groups,token){let recipe=false;for(let group of groups){const cells=group.ids.map(uid=>state.ids.indexOf(uid)).filter(i=>i>=0);if(!group.item){drawConnection(group,cells);recipe=recipe||!!group.recipe;}for(const i of cells)mark([i],'charging');}auditResolution({stage:'clearPreview',at:clock(),groups:groups.length,previewMs:recipe?520:140});$('#board').dataset.previewGroups=groups.length;$('#board').dataset.previewMs=recipe?520:140;state.events.push({type:'clearPreview',groups:groups.length,previewMs:recipe?520:140,t:battleElapsed()});return delay(recipe?520:140,token);}
-async function clearGroup(group,token){let ids=group.ids;group={...group,cells:ids.map(uid=>state.ids.indexOf(uid)).filter(i=>i>=0)};if(group.recipe)ids=connectedShapeTrace(group.cells,state.rules.columns).order.map(i=>state.ids[i]);$('#statusText').textContent=group.item?'아이템 범위에 닿은 블록 제거':group.recipe?`${group.recipe.name} ×${group.recipe.multiplier} · ${ids.length}개 연결`:`${names[group.color]} ${ids.length}개 연결`;for(const uid of ids){const i=state.ids.indexOf(uid);if(i<0||state.wave.broken.has(uid))continue;state.wave.broken.add(uid);burst($('#board'),[i],state.board,!group.item&&ids.length>=5);mark([i],'clearing');tone('match');if(!await delay(group.recipe?70:60,token))return false;}return true;}
-
+// One clock per match. Resolve by identity on every beat so live shifts
+// still move unbroken stones and overlapping matches never pop one twice.
+async function popSteps(steps,interval,token,withSound){
+ const wave=state.wave,board=$('#board');
+ for(const step of steps){
+  const hit=[],normal=[];
+  for(const {uid,line} of step){
+   const index=state.ids.indexOf(uid);
+   if(index<0||wave.broken.has(uid))continue;
+   wave.broken.add(uid);
+   (line?hit:normal).push(index);
+  }
+  if(hit.length)burst(board,hit,state.board,true);
+  if(normal.length)burst(board,normal,state.board,false);
+  mark([...hit,...normal],'clearing');
+  if(withSound&&(hit.length||normal.length))tone('match');
+  if(!await delay(interval,token))return false;
+ }
+ return true;
+}
+async function clearTogether(groups,owner,token){
+ const paths=[];
+ for(const group of groups){
+  let ids=group.ids.filter(uid=>owner.has(uid));
+  if(!ids.length)continue;
+  if(group.allClear)ids.sort((a,b)=>state.ids.indexOf(a)-state.ids.indexOf(b));
+  else if(group.recipe){
+   const cells=ids.map(uid=>state.ids.indexOf(uid)).filter(i=>i>=0);
+   ids=connectedShapeTrace(cells,state.rules.columns).order.map(i=>state.ids[i]);
+  }
+  paths.push({...group,ids});
+ }
+ if(!paths.length)return true;
+ const main=paths.find(g=>g.recipe)||paths[0];
+ const count=paths.filter(g=>!g.item).length;
+ const label=main.recipe?main.recipe.name+' ×'+main.recipe.multiplier:names[main.color];
+ $('#statusText').textContent=count>1?count+'개 동시 연결 · '+owner.size+'개 제거'
+  :main.item?'아이템 범위에 닿은 블록 제거':label+' '+main.ids.length+'개 연결';
+ const steps=burstSteps(paths,state.rules.columns);
+ return popSteps(steps,main.recipe?70:60,token,true);
+}
 
 function openWave(found,chain){
  if(state.settling&&found.allClear)state.finalClear=true;
@@ -276,10 +334,7 @@ async function playMatch(found,chain,token,owned=found.allCells){
  if(found.matchCells.length){mark(found.allCells,'match');state.matchCount+=found.small.length;}
  if(remaining()<=0&&!state.settling)beginSettlement();
  if(!await previewClearWave(groups,token))return;
- for(const group of groups){
-  const ids=group.ids.filter(uid=>owner.has(uid));
-  if(ids.length&&!await clearGroup({...group,ids},token))return;
- }
+ if(!await clearTogether(groups,owner,token))return;
  launchAttack(score.total,[...new Set([...found.lines,...found.small].map(group=>group.color))],found.lineCells.length>0,token,score.lineDamage,false,{recipe:score.recipe,multiplier:feverMultiplier,baseScore:baseScore.total});
  await delay(130,token);
 }
@@ -465,6 +520,13 @@ if(lab){
  $('#replaySkills').onclick=()=>startNew();
 }
 // Direct sample for comparing the same two swipes without preparation or a random seed.
+if(sample==='lines'){
+ $('#seedInput').value='1026';
+ $('#prepToggle').checked=false;
+ $('#prepDuration').disabled=true;
+ $('.intro h1').textContent='네 줄 동시 터짐';
+ $('.intro-copy').textContent='왼쪽에서 네 번째 열을 위로 한 칸 밀어 보세요.';
+}
 if(sample==='reuse'||finalDemo){
  $('#seedInput').value=finalDemo?'2718':'5';
  if(finalDemo){$('.intro h1').textContent='마지막 5초';$('.intro-copy').textContent='카드를 남겨 두면 0초부터 순서대로 자동 발동해요.';}
@@ -475,4 +537,4 @@ updateLeaderOptions();startNew();renderHistory();
 
 
 
-document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 96':'액션 96')+'</span>');
+document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 97':'액션 97')+'</span>');
