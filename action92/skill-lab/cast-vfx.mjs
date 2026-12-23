@@ -33,43 +33,73 @@ export function showWave(board,path){
  setTimeout(()=>layer.remove(),run+20);
 }
 
-export function showSeal(board,stone){
- const layer=document.createElement('div'),orb=document.createElement('img');
- layer.className='puzzle-vfx-layer eclipse';
- orb.src=stone;orb.alt='';
- const ring=document.createElement('img');
- ring.src='assets/fx-eclipse-ring-v1.png';ring.alt='';ring.className='seal-ring';
- layer.append(orb,ring);board.append(layer);
- ring.animate([
-  {transform:'scale(.42) rotate(-75deg)',opacity:0},
-  {transform:'scale(1.06) rotate(-10deg)',opacity:1,offset:.22},
-  {transform:'scale(.96) rotate(85deg)',opacity:1,offset:.6},
-  {transform:'scale(.14) rotate(200deg)',opacity:0}
- ],{duration:1050,fill:'both'});
- orb.animate([
-  {transform:'scale(.45)',opacity:0},
-  {transform:'scale(1.1)',opacity:1,offset:.19},
-  {transform:'scale(.92)',opacity:1,offset:.55},
-  {transform:'scale(.08) rotate(105deg)',opacity:0,offset:.86},
-  {transform:'scale(0)',opacity:0}
- ],{duration:1050,fill:'both'});
- setTimeout(()=>layer.remove(),1100);
+function flash(host,klass,frames,ms,delay=0){
+ const fx=document.createElement('div');
+ fx.className='puzzle-vfx-layer '+klass;
+ host.append(fx);
+ const a=fx.animate(frames,{duration:ms,delay,easing:'ease-out',fill:'both'});
+ a.onfinish=()=>fx.remove();
+ return fx;
 }
 
-export function renderSeal(card,seal,remaining,stone,attribute){
- let badge=card.querySelector('.seal-badge');
- if(remaining<=0){badge?.remove();return;}
- if(!badge){
-  badge=document.createElement('div');badge.className='seal-badge';
-  const img=document.createElement('img');img.alt='';
-  badge.append(img,document.createElement('b'));card.append(badge);
+export function showBlessing(board,card,cells){
+ card.animate([{filter:'brightness(1.6)'},{filter:'brightness(1)'}],{duration:700});
+ if(cells){
+  for(const i of cells)flash(board.querySelector('[data-index="'+i+'"]'),'lit-stone',
+   [{opacity:1,transform:'scale(.7)'},{opacity:0,transform:'scale(1.32)'}],470);
+  return;
  }
- if(badge.dataset.color!==String(seal.color)){
-  badge.dataset.color=seal.color;
-  badge.querySelector('img').src=stone;
+ const fx=flash(board,'blessing-wave',[
+  {opacity:0,transform:'translateY(65%) scale(.6)'},{opacity:1,transform:'none',offset:.38},
+  {opacity:1,offset:.72},{opacity:0,transform:'translateY(-24%) scale(.9)'}],850);
+ const title=document.createElement('strong');title.textContent='다음 족보 ×2';fx.append(title);
+ board.animate([{boxShadow:'inset 0 0 30px #ffd778'},{boxShadow:'inset 0 0 0 transparent'}],{duration:900});
+}
+
+export function showEclipse(board,cells,source){
+ for(const [k,i] of cells.entries()){
+  const tile=board.querySelector('[data-index="'+i+'"]');
+  const delay=k*160/cells.length;
+  const orb=flash(tile,'moon-source',[
+   {opacity:1,transform:'scale(1)'},{opacity:1,offset:.32},{opacity:0,transform:'scale(.05) rotate(-36deg)'}],310,delay);
+  orb.style.backgroundImage='url('+source+')';
+  flash(tile,'moon-ring',[
+   {opacity:0,transform:'scale(.6) rotate(-70deg)'},{opacity:1,transform:'scale(1.1)',offset:.32},
+   {opacity:0,transform:'scale(.68) rotate(135deg)'}],620,delay);
  }
- const seconds=Math.ceil(remaining/1000);
- const text=attribute+' '+seconds+'초';if(badge.lastChild.textContent!==text)badge.lastChild.textContent=text;
- badge.title=attribute+' 봉인 중';
- card.setAttribute('aria-label',card.getAttribute('aria-label')+' · '+badge.title+' '+seconds+'초');
+}
+
+export function showBond(board,cells,trigger=false){
+ const targets=cells.map(i=>board.querySelector('[data-index="'+i+'"]'));
+ const origin=board.getBoundingClientRect();
+ const [a,b]=targets.map(tile=>{
+  const r=tile.getBoundingClientRect();
+  return [r.left-origin.left+r.width/2,r.top-origin.top+r.height/2];
+ });
+ const dx=b[0]-a[0],dy=b[1]-a[1];
+ const fx=flash(board,'frost-link',[
+  {opacity:.1,scale:'0 1'},{opacity:1,scale:'1 1',offset:.32},{opacity:.85,offset:.66},{opacity:0,scale:'1 .2'}
+ ],trigger?380:630);
+ Object.assign(fx.style,{left:a[0]+'px',top:a[1]+'px',width:Math.hypot(dx,dy)+'px',rotate:Math.atan2(dy,dx)+'rad'});
+ if(trigger)for(const tile of targets)flash(tile,'ice-shock',[
+  {transform:'scale(.42)',opacity:1},{opacity:.9,offset:.35},{transform:'scale(2.9)',opacity:0}
+ ],410);
+}
+
+export function renderDeck(party,skills){
+ const labels=['불 전체 제거','물결 제거','풀 족보 조립','족보 강화','한 색 → 어둠','폭탄 두 곳 연결'];
+ const area=document.querySelector('.deck-notes');
+ area.replaceChildren();
+ for(const [slot,id] of party.entries()){
+  const p=document.createElement('p'),b=document.createElement('b');
+  b.textContent=skills[slot].name;p.append(b,skills[slot].description);area.append(p);
+  const card=document.querySelector('#card'+slot);
+  let tag=card.querySelector('.skill-label');
+  if(!tag){tag=document.createElement('div');tag.className='skill-label';card.append(tag);}
+  tag.textContent=labels[id];
+ }
+ const current=party.join();
+ for(const [id,deck] of [['tryTrio','3,4,5'],['tryRanger','3,2,5'],['tryOriginal','0,1,2']]){
+  document.getElementById(id).setAttribute('aria-pressed',String(current===deck));
+ }
 }

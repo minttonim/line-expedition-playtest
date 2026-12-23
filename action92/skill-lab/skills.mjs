@@ -1,5 +1,5 @@
 import {planLeafGather} from './leaf-gather.mjs?v=action88';
-import {chargePartyForCells} from './roster.mjs?v=action92';
+import {chargePartyForCells} from './roster.mjs?v=action98';
 export const PREP_SKILLS=Object.freeze([
  {name:'화염 각인',description:'무작위 일반 돌 2개를 불로 변환',color:0},
  {name:'물빛 전환',description:'무작위 일반 돌 2개를 물로 변환',color:1},
