@@ -229,3 +229,7 @@
 .skill-cutin.skill-cleric img{width:129%;left:-14%;bottom:8cqw}
 .skill-cutin strong{bottom:29%;font-size:4.7cqw}
 .forge-ice{position:absolute;z-index:7;pointer-events:none;object-fit:contain;transform-origin:50% 74%}
+.game.settling .hero-card:disabled{opacity:1}
+.game.settling .hero-card.skill-saved{border-color:#ffdc87;box-shadow:0 0 12px #ffc75c88}
+.game.settling .hero-card.skill-saved .skill-state{color:#fff1ab;background:#684316;font-size:2.85cqw}
+.result-score .last-summary{display:block;margin-top:1.2cqw;font-size:3.1cqw;color:#76501e;font-weight:700}
