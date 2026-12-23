@@ -7,7 +7,7 @@ import {createComboState,comboFraction,comboCount,beginComboProcessing,addComboH
 import * as standardSkills from './skills.mjs?v=action89';
 const lab=!!document.querySelector('#refillSkills');
 const [roster,skills,labFx]=lab?await Promise.all([
- import('./skill-lab/roster.mjs?v=action98'),import('./skill-lab/skills.mjs?v=action98'),import('./skill-lab/cast-vfx.mjs?v=action98')
+ import('./skill-lab/roster.mjs?v=action100'),import('./skill-lab/skills.mjs?v=action100'),import('./skill-lab/cast-vfx.mjs?v=action100')
 ]):[standardRoster,standardSkills,null];
 const {HEROES,EXTRA_PREP_SKILLS,EXTRA_SKILLS,chargePartyForCells,planExtraSkill,randomExtraTarget,planExtraPrep}=roster;
 const {PREP_SKILLS:BASE_PREP,SKILLS:BASE_SKILLS,SKILL_CHARGE,chargeOverTime,skillAvailability,applyPuzzlePlan,planTargetSkill:basePlanTarget,randomSkillTarget:baseRandomTarget}=skills;
@@ -40,7 +40,6 @@ function startNew(random=false){if(new Set([0,1,2].map(slot=>$('#partySlot'+slot
  if(lab)labFx.renderDeck(party,SKILLS);
  state={rules,rng,board:newBoard(rules,rng),hp:rules.enemyHP,phase:rules.prepEnabled?'prep':'battle',deadline:clock()+(rules.prepEnabled?rules.prepSeconds:rules.battleSeconds)*1000,paused:false,pauseRemaining:0,locked:false,finished:false,paintStock:3,leaderUsed:false,totalDamage:0,lineDamage:0,lineCount:0,matchCount:0,moves:0,prepMoves:0,prepUsed:0,maxChain:0,maxCombo:0,chain:0,emptyMoves:0,pauses:0,charges:Array(3).fill(lab||finalDemo?100:SKILL_CHARGE.initial),events:[],recordId:null};state.prepAim=false;state.skillTarget=null;state.skillTick=clock();state.casting=[false,false,false];state.skillQueue=[];state.finishers=[];state.autoHero=null;state.timeoutScore=null;state.autoUses=0;
  if(lab){
-  state.blessings=0;
   state.twins=new Map();
   // Follow physical stones through swaps, gathering and gravity. Do not
   // serialize transient pair lookups into the saved game settings.
@@ -143,13 +142,6 @@ function scheduleFreeResolve(token,fromSwap=false){
 function tickSkills(){const now=Math.min(clock(),state.deadline),dt=Math.max(0,Math.min(.2,(now-state.skillTick)/1000));state.skillTick=now;if(state.phase!=='battle'||state.warmup||state.paused||state.finished||state.settling)return;for(let h=0;h<3;h++)state.charges[h]=chargeOverTime(state.charges[h],dt);}
 
 function renderSkillHUD(){for(let h=0;h<3;h++){const card=$('#card'+h);let label=card.querySelector('.skill-state');if(!label){label=document.createElement('strong');label.className='skill-state';card.append(label);}let badge=card.querySelector('em');if(!badge){badge=document.createElement('em');badge.textContent='LEADER';card.append(badge);}badge.hidden=h!==state.rules.leaderHero;const status=skillAvailability(state.charges[h]),prep=state.phase==='prep';card.disabled=state.finished||state.paused||state.settling;const ready=!prep&&!state.settling&&!state.finished&&!state.warmup&&status.ready&&!state.casting[h],wasReady=card.classList.contains('skill-ready');card.classList.toggle('skill-ready',ready);if(ready&&!wasReady){card.animate([{transform:'translateY(0) scale(1)'},{transform:'translateY(-7px) scale(1.16)',offset:.35},{transform:'translateY(1px) scale(.98)',offset:.7},{transform:'translateY(0) scale(1)'}],{duration:540,easing:'ease-out'});const flash=document.createElement('div');flash.className='ready-sweep';flash.setAttribute('aria-hidden','true');card.append(flash);setTimeout(()=>flash.remove(),800);}card.classList.toggle('skill-casting',state.casting[h]);const saved=state.finishers.includes(h),automatic=state.autoHero===h;card.classList.toggle('skill-saved',saved||automatic);label.textContent=saved?'자동 대기':automatic?'자동 발동':prep?(h===state.rules.leaderHero?(state.leaderUsed?'준비 사용 완료':PREP_SKILLS[h].name):'준비 리더 아님'):state.casting[h]?(state.skillQueue.some(entry=>entry.hero===h)?'발동 대기':'발동 중'):state.settling?'종료 대기':state.skillTarget===h?(SKILLS[h].axis==='row'?'행 선택':'열 선택'):state.warmup?'시작 대기':status.ready?'READY!':Math.floor(status.gauge)+'%';card.dataset.gauge=state.charges[h].toFixed(2);delete card.dataset.cooldown;card.dataset.skillUses=state.skillUses[h];card.title=prep?PREP_SKILLS[h].name+' · '+PREP_SKILLS[h].description:SKILLS[h].name+' · '+SKILLS[h].description+' · 게이지 100%에 사용';card.setAttribute('aria-label',HEROES[party[h]].name+' · '+(prep?PREP_SKILLS[h].name:SKILLS[h].name)+' · '+label.textContent);
- if(lab){
-  const blessed=party[h]===3&&state.blessings>0&&!state.finished;
-  card.classList.toggle('blessed',blessed);
-  if(blessed)card.dataset.blessing='족보 ×2'+(state.blessings>1?' · '+state.blessings+'회':'');
-  else delete card.dataset.blessing;
-  if(blessed)card.setAttribute('aria-label',card.getAttribute('aria-label')+' · '+card.dataset.blessing);
- }
 }$('#enemy').classList.remove('exposed');}
 
 function useSkill(hero){if(state.finished||state.paused||state.settling)return;if(state.phase==='battle'&&remaining()<=0){beginSettlement();return;}if(state.phase!=='battle'){selectPrepSkill(hero);return;}if(state.warmup||state.casting[hero])return;if(state.skillTarget===hero){cancelSkillTarget();return;}const status=skillAvailability(state.charges[hero]);if(!status.ready){toast('게이지 '+Math.floor(status.gauge)+'% · 같은 속성 돌을 지우면 빨리 충전돼요.');return;}const index=randomSkillTarget(hero,'battle',state.board,state.ids,new Set(state.pendingVisual.keys()),state.rng,state.rules.columns);if(index===null){toast(party[hero]===0?'지울 빨간 불 블록이 없어요.':party[hero]===2?'풀 블록 3개와 족보를 놓을 공간이 필요해요.':party[hero]===5?'아이템으로 바꿀 일반 돌 2개가 필요해요.':'지금은 적용할 돌이 없어요.');return;}selected=null;queueSkill(hero,index);}
@@ -214,16 +206,6 @@ if(state.autoHero===hero){
  auditResolution({stage:'autoSkill',...event});
 }
 const before=state.board.slice(),previous=captureStones($('#board'));
-if(plan.kind==='bless'){
- state.blessings++;
- state.visualUntil=Math.max(state.visualUntil,clock()+850);
- labFx.showBlessing($('#board'),$('#card'+hero));
- state.events.push({type:'puzzleSkill',hero,plan,t:battleElapsed()});
- auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice()});
- $('#statusText').textContent='빛의 축복 · 다음 족보 공격 ×2';
- renderHUD();
- return;
-}
 if(plan.paired){
  const [a,b]=plan.cells.map(i=>state.ids[i]);
  state.twins.set(a,b);state.twins.set(b,a);
@@ -236,7 +218,7 @@ if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyP
   labFx.showEclipse($('#board'),plan.cells,stoneSrc(plan.from));
   state.visualUntil=Math.max(state.visualUntil,clock()+850);
  }else showPuzzleVFX(hero,'main',plan.shapeCells||plan.cells,plan.index??index);
- $('#statusText').textContent=SKILLS[hero].name+(plan.patternName?' · '+plan.patternName+' 조립!':plan.paired?' · 두 폭탄 연결!':plan.axis==='eclipse'?' · '+names[plan.from]+' '+plan.cells.length+'개 → 어둠':plan.kind==='createItems'?' · 폭탄 + 십자 제작!':' 발동!');for(const i of plan.shapeCells||plan.cells){const cell=$('#board [data-index="'+i+'"]'),cls=plan.kind==='reorder'?'skill-gathered':'skill-forged';cell?.classList.add(cls);if(plan.kind==='createItems')cell?.querySelector('img').animate([{transform:'scale(.3)',filter:'brightness(1.8)'},{transform:'scale(1.22)',filter:'brightness(1.3)',offset:.6},{transform:'scale(1)',filter:'brightness(1)'}],{duration,easing:'ease-out'});setTimeout(()=>cell?.classList.remove(cls),1300);}state.events.push({type:'puzzleSkill',hero,plan,before,after:state.board.slice()});auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice(),idsBefore:[...previous.keys()],idsAfter:state.ids.slice()});renderHUD();if(!await delay(duration,token))return;}else{const found=detectSkillClear(detectionBoard(),state.rules,plan.cells),cells=found.allCells.filter(i=>!state.pendingVisual.has(state.ids[i])),ids=cells.map(i=>state.ids[i]),colors=cells.map(i=>state.board[i]);openWave(found,1);state.wave.skillIds=new Set(ids);for(const item of found.items||[])if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;mark(cells,'reserved');mark(cells,'skill-pending');mark(found.itemCells||[],'item-impact');if(plan.axis==='wave')labFx.showWave($('#board'),plan.path);else showPuzzleVFX(hero,'main',cells,index);if(found.allClear)connectLines($('#board'),[{cells,axis:'connected',color:3,recipe:ALL_CLEAR_RECIPE}]);
+ $('#statusText').textContent=SKILLS[hero].name+(plan.patternName?' · '+plan.patternName+' 조립!':plan.paired?' · 두 폭탄 연결!':plan.axis==='eclipse'?' · '+names[plan.from]+' '+plan.cells.length+'개 → 어둠':plan.kind==='createItems'?' · 폭탄 + 십자 제작!':' 발동!');for(const i of plan.shapeCells||plan.cells){const cell=$('#board [data-index="'+i+'"]'),cls=plan.kind==='reorder'?'skill-gathered':'skill-forged';cell?.classList.add(cls);if(plan.kind==='createItems')cell?.querySelector('img').animate([{transform:'scale(.3)',filter:'brightness(1.8)'},{transform:'scale(1.22)',filter:'brightness(1.3)',offset:.6},{transform:'scale(1)',filter:'brightness(1)'}],{duration,easing:'ease-out'});setTimeout(()=>cell?.classList.remove(cls),1300);}state.events.push({type:'puzzleSkill',hero,plan,before,after:state.board.slice()});auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice(),idsBefore:[...previous.keys()],idsAfter:state.ids.slice()});renderHUD();if(!await delay(duration,token))return;}else{const found=detectSkillClear(detectionBoard(),state.rules,plan.cells),cells=found.allCells.filter(i=>!state.pendingVisual.has(state.ids[i])),ids=cells.map(i=>state.ids[i]),colors=cells.map(i=>state.board[i]);openWave(found,1);state.wave.skillIds=new Set(ids);for(const item of found.items||[])if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;mark(cells,'reserved');mark(cells,'skill-pending');mark(found.itemCells||[],'item-impact');if(plan.axis==='wave')labFx.showWave($('#board'),plan.path);else if(plan.axis==='diagonal')labFx.showRadiance($('#board'),plan);else showPuzzleVFX(hero,'main',cells,index);if(found.allClear)connectLines($('#board'),[{cells,axis:'connected',color:3,recipe:ALL_CLEAR_RECIPE}]);
  const columns=state.rules.columns;
  const ordered=cells.slice().sort((a,b)=>a-b);
  const paths=[];
@@ -245,7 +227,9 @@ if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyP
  }else{
   const direct=new Set(plan.cells);
   const primary=ordered.filter(i=>direct.has(i));
-  if(plan.axis==='cross'){
+  if(plan.axis==='diagonal'){
+   for(const ray of plan.rays)paths.push({ids:ray.map(i=>state.ids[i]),line:true});
+  }else if(plan.axis==='cross'){
    const row=Math.floor(plan.index/columns);
    paths.push({ids:primary.filter(i=>Math.floor(i/columns)===row).map(i=>state.ids[i]),line:true});
    paths.push({ids:primary.filter(i=>i%columns===plan.index%columns).map(i=>state.ids[i]),line:true});
@@ -253,18 +237,15 @@ if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyP
   paths.push({ids:ordered.filter(i=>!direct.has(i)).map(i=>state.ids[i]),line:true,item:true});
  }
  const steps=burstSteps(paths,columns);
+ const diagonal=plan.axis==='diagonal';
+ if(diagonal&&!found.allClear)steps.unshift([{uid:state.ids[plan.index],line:true}]);
  if(!await delay(180,token))return;
- if(!await popSteps(steps,plan.axis==='wave'?80:55,token,false))return;
+ if(!await popSteps(steps,plan.axis==='wave'?80:diagonal?65:55,token,diagonal))return;
  if(!await delay(150,token))return;const allRemoved=await dropWave(token,hero);
  if(!allRemoved)return;
  const removed=allRemoved.slice(0,ids.length);
  const feverMultiplier=removed.length?addCombo(1):(battleElapsed()<state.feverUntil?state.rules.feverMultiplier:1);renderPuzzleMeter();const clearScore=found.allClear?scoreDetection(found,state.rules,1,feverMultiplier):null;
- const award=lab&&clearScore?roster.blessScore(clearScore,state.blessings>0):clearScore;
- if(award?.blessed){
-  state.blessings--;
-  state.events.push({type:'blessing',bonus:clearScore.total,recipe:clearScore.recipe});
- }
- const damage=award?.total??Math.round(removed.length*state.rules.matchPerTile*feverMultiplier);state.score+=damage;state.events.push({type:'puzzleSkill',hero,plan,before,cells:removed,removedIds:ids,after:state.board.slice(),damage});auditResolution({stage:'puzzleSkill',hero,plan,before,cells:removed,removedIds:ids,after:state.board.slice(),damage});launchAttack(damage,[hero],found.allClear,token,found.allClear?damage:0,true,{recipe:award?.recipe||'',multiplier:feverMultiplier,baseScore:Math.round(damage/feverMultiplier)});}if(!state.finished){if(state.rules.mode==='free')scheduleFreeResolve(token);else resolve(token);}}finally{if(token===generation){state.casting[hero]=false;endComboProcessing(state.comboState,clock());renderHUD();renderTools();}}}
+ const damage=clearScore?.total??Math.round(removed.length*state.rules.matchPerTile*feverMultiplier);state.score+=damage;state.events.push({type:'puzzleSkill',hero,plan,before,cells:removed,removedIds:ids,after:state.board.slice(),damage});auditResolution({stage:'puzzleSkill',hero,plan,before,cells:removed,removedIds:ids,after:state.board.slice(),damage});launchAttack(damage,[hero],found.allClear,token,found.allClear?damage:0,true,{recipe:clearScore?.recipe||'',multiplier:feverMultiplier,baseScore:Math.round(damage/feverMultiplier)});}if(!state.finished){if(state.rules.mode==='free')scheduleFreeResolve(token);else resolve(token);}}finally{if(token===generation){state.casting[hero]=false;endComboProcessing(state.comboState,clock());renderHUD();renderTools();}}}
 function showPuzzleVFX(hero,phase,cells,index){state.visualUntil=Math.max(state.visualUntil,clock()+1500);const identity=party[hero];if(identity>=3||identity===2&&phase==='main'){showExtraPuzzleVFX(identity,phase,cells,index);return;}if(identity===0&&phase==='main'){for(const i of cells)if(state.board[i]===0){showPuzzleVFX(hero,'prep',[i],i);const tile=$('#board [data-index="'+i+'"]');tile?.animate([{filter:'brightness(1)'},{filter:'brightness(2)',offset:.45},{filter:'brightness(1)'}],{duration:650});}return;}const board=$('#board'),body=board.parentElement,br=board.getBoundingClientRect(),pr=body.getBoundingClientRect(),layer=document.createElement('div');layer.className='puzzle-vfx-layer';Object.assign(layer.style,{left:br.left-pr.left+'px',top:br.top-pr.top+'px',width:br.width+'px',height:br.height+'px'});const art=document.createElement('img');art.src='assets/fx-'+phase+'-'+identity+'-v2.png';art.className='puzzle-vfx-art '+phase+'-vfx-'+identity;const row=Math.floor(index/6),col=index%6;if(phase==='prep'&&identity!==2){const rect=board.querySelector('[data-index="'+index+'"]').getBoundingClientRect();Object.assign(art.style,{left:rect.left-br.left-rect.width*.3+'px',top:rect.top-br.top-rect.height*.3+'px',width:rect.width*1.6+'px',height:rect.height*1.6+'px'});}else if(identity===0||phase==='prep'){Object.assign(art.style,{left:'-20%',top:(row/7*100-5)+'%',width:'140%',height:'27%'});}else{Object.assign(art.style,{left:(col/6*100-7)+'%',top:'0',width:'32%',height:'100%'});}layer.append(art);body.append(layer);setTimeout(()=>layer.remove(),1500);}
 function renderInputMode(){
  const prep=state.phase==='prep';
@@ -378,14 +359,7 @@ async function playMatch(found,chain,token,owned=found.allCells){
  const groups=clearGroups(found).map(g=>({...g,ids:g.cells.map(i=>state.ids[i])}));
  for(const item of found.items||[]){mark(item.cells.filter(i=>found.allCells.includes(i)),'item-impact');if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;puzzlePopup(item.type===2&&state.settling?'TIME ITEM':['BOMB!','CROSS!','TIME +2s'][item.type],'item');state.events.push({type:'item',item:item.type,t:battleElapsed()});}
  mark(found.allCells,'reserved');state.chain=chain;state.maxChain=Math.max(state.maxChain,chain);const feverMultiplier=addCombo(chain);
- const normal=scoreDetection(found,state.rules,chain,feverMultiplier);
- const score=lab?roster.blessScore(normal,state.blessings>0):normal;
- if(score.blessed){
-  state.blessings--;
-  state.events.push({type:'blessing',bonus:normal.total,recipe:normal.recipe});
-  labFx.showBlessing($('#board'),$('#card'+party.indexOf(3)),found.allCells);
-  renderSkillHUD();
- }
+ const score=scoreDetection(found,state.rules,chain,feverMultiplier);
  const baseScore=scoreDetection(found,state.rules,chain);state.rawAttackDamage+=baseScore.total;state.score+=score.total;renderPuzzleMeter();state.events.push({type:'resolve',chain,t:+remaining().toFixed(2),lineCells:found.lineCells,matchCells:found.matchCells,lineDamage:score.lineDamage,matchDamage:score.matchDamage,recipe:score.recipe});
  if(found.lineCells.length){mark(found.lineCells,'line');$('#battleBanner').textContent=score.recipe?`${score.recipe} · LINE ${Math.max(...found.lines.map(x=>x.cells.length))}`:`LINE ${Math.max(...found.lines.map(x=>x.cells.length))}`;state.lineCount+=found.lines.length;}
  if(found.matchCells.length){mark(found.allCells,'match');state.matchCount+=found.small.length;}
@@ -449,6 +423,9 @@ for(let chain=1;token===generation&&!state.finished;chain++){
  if(!found){
   found=state.initialPrepared?detectPrepared(mask,state.rules):detect(mask,state.rules);
   if(state.settling&&!state.pendingInput&&!found.allClear){
+   // A queued skill can land during the previous fall. At time-up it gets
+   // one direct hit without inheriting the refill's chain multiplier.
+   chain=1;
    found=detectSkillMatch(mask,state.rules,state.directMatch);
   }
  }
@@ -558,7 +535,7 @@ const recipeBookButton=document.createElement('button');recipeBookButton.id='rec
 $('#newCompanionsBtn').onclick=()=>{[3,4,5].forEach((h,slot)=>$('#partySlot'+slot).value=h);updateLeaderOptions();$('#leaderChoice').value='0';startNew();if(lab)$('.game').scrollIntoView({block:'center'});else $('.play-area').scrollIntoView({behavior:'smooth',block:'start'});};
 $('#roleMixBtn').onclick=()=>{(lab?[3,2,5]:[1,2,5]).forEach((h,slot)=>$('#partySlot'+slot).value=h);updateLeaderOptions();$('#leaderChoice').value='0';startNew();if(lab)$('.game').scrollIntoView({block:'center'});else $('.play-area').scrollIntoView({behavior:'smooth',block:'start'});};
 $('#heroGuideBtn').onclick=()=>{resumeAfterHelp=!state.finished&&!state.paused;if(resumeAfterHelp)pause();showDialog('<p class="eyebrow">COMPANION SKILLS</p><h2>6속성 원정대</h2><div class="hero-guide">'+HEROES.map((h,i)=>'<article><img src="assets/'+h.id+(i<3?'':'-v74')+'.png" alt="'+h.name+'"><div><h3>'+h.attribute+' · '+h.name+'</h3><p><b>리더</b> '+allPrep[i].name+'<br>'+allPrep[i].description+'</p><p><b>전투 · '+allSkills[i].role+'</b> '+allSkills[i].name+'<br>'+allSkills[i].description+'</p></div></article>').join('')+'</div><p>리더는 준비 시작 시 1회 자동 발동. 전투 스킬은 초당 3% + 자기 속성 제거당 8%로 충전해요. 직접 지운 돌로 자기 게이지는 충전하지 않아요. 시간이 끝나면 남은 READY 스킬이 자동으로 이어져요.</p>');};
-$('#helpBtn').onclick=()=>{resumeAfterHelp=!state.finished&&!state.paused;if(resumeAfterHelp)pause();showDialog('<p class="eyebrow">HOW TO PLAY</p><h2>한 수를 남겨두는 퍼즐</h2><p>같은 색 <b>5개 이상의 직선</b>은 강한 라인 공격, <b>3~4개 직선</b>은 짧은 공격이에요. 3개 이상 직선이 완성되면 상하좌우로 이어진 같은 색 돌도 함께 터져요. 대각선은 제외하며, 5개 이상 직선의 라인 보너스는 유지됩니다.</p><h3>모양 족보 보너스</h3><p>계단·번개·U자·H자·고리·왕관·삼지창·마법진·다이아몬드를 추가했어요. 게임 아래의 모양 족보 버튼에서 실제 모양과 배점을 볼 수 있어요.</p><p>직선 4 ×1.2 · 직선 5 ×1.5 · 장창(직선 6 이상) ×2<br>L자 ×1.8 · T자 ×2.2 · 십자 ×2.8<br>사각 고리(2×2 포함) ×1.6 · 긴 연결(7개) ×1.7 · 대연결(8개 이상) ×2.4</p><p>L·T·십자는 중심에서 각 방향으로 2칸 이상의 팔이 필요해요. 같은 색 연결마다 가장 높은 족보 하나만 적용하고, 콤보·피버 배수는 그 뒤에 곱해요. 사각형만으로는 터지지 않고 직선 3개 조건이 먼저 필요해요.</p><h3>준비와 전투 조작</h3><p>준비 중에는 원하는 두 돌을 자유롭게 바꿔요. 전투의 기본 조작은 <b>행·열 밀기</b>예요. 돌을 좌우로 밀면 가로줄이, 위아래로 밀면 세로줄이 한 칸씩 움직여요. 끝의 돌은 반대편으로 돌아와요.</p><p>터지기 전까지 빛나는 돌도 밀 수 있어요. 그 돌로 새 줄을 만들면 콤보가 추가돼요. 같은 돌끼리 만든 줄은 한 번만 인정해요.</p><h3>비교용 전투 조작</h3><p><b>인접 교환</b>은 이웃한 두 돌을 바꿔요.<br><b>자유 교환</b>은 원하는 두 돌을 탭하거나 드래그해요. 마지막 교환 후 1초 동안 다른 돌도 옮길 수 있어요. 다시 교환하면 노란 선이 처음부터 줄어들고, 터질 돌이 조금씩 커져요.</p><h3>콤보와 피버</h3><p>한꺼번에 터진 묶음은 1콤보, 낙하 후 다시 터지면 +1이에요. 제거와 낙하가 끝나면 다음 콤보까지 4초가 주어져요. 카드 옆 COMBO 아래에서 남은 시간을 볼 수 있어요. 5콤보부터 8초 동안 피해가 2배예요.</p><h3>캐릭터 스킬</h3><p>돌을 지우거나 시간이 지나면 게이지가 차요. READY! 카드를 누르면 스킬이 발동합니다. 0초에는 마지막 조작과 예약한 공격을 마치고 남은 READY 스킬을 왼쪽부터 한 번씩 사용해요. 대상이 없으면 건너뛰어요. 스킬로 직접 만든 조합은 터지지만, 낙하 후에는 올 클리어 ×6만 인정해요.<br> 기사: 불 전체 제거 · 마법사: '+(lab?'굽이치는 물결':'세로 물결')+' · 정찰병: 풀 모아 족보 조립 · '+(lab?'사제는 다음 족보 공격 ×2 · 주술사는 한 색을 전부 어둠으로 변환 · 수호자는 함께 터지는 빙폭탄 2개 제작.':'사제는 십자 제거 · 주술사는 3×3 제거 · 수호자는 폭탄과 십자 아이템 제작.')+' 6명 중 서로 다른 3명을 편성할 수 있어요. 대상은 자동으로 선택돼요. 숲의 집결은 풀 3개 이상이 필요하고, 수호자는 일반 돌 2개가 필요해요. 재배치와 아이템 제작 자체로는 점수가 오르지 않고, 실제 제거될 때 콤보·점수를 얻어요. 별도 쿨타임 없이 게이지 100%면 사용할 수 있어요. 초당 3%, 자기 속성 돌을 실제로 제거하면 개당 8%가 충전돼요. 스킬이 직접 지운 돌은 사용한 캐릭터 자신을 충전하지 않아요.</p><h3>준비와 전투</h3><p>준비 중에는 자유 배치가 가능하고 자동 매치는 일어나지 않아요. 아래 설정에서 준비 리더를 선택하면 준비 시작 때 그 캐릭터의 준비 스킬이 자동으로 1회 발동해요. 색칠은 3회 쓸 수 있어요. 전투 시작 후에는 준비 도구를 쓰지 않아요. 60초 안에 적 HP를 모두 깎으면 승리합니다.</p><p>같은 판 번호는 같은 초기판을 만듭니다. 같은 조건으로 비교해 보고 결과 화면에서 느낌을 남겨 주세요. 별 시간 기준과 피해 수치는 검증용 초안입니다.</p>');};
+$('#helpBtn').onclick=()=>{resumeAfterHelp=!state.finished&&!state.paused;if(resumeAfterHelp)pause();showDialog('<p class="eyebrow">HOW TO PLAY</p><h2>한 수를 남겨두는 퍼즐</h2><p>같은 색 <b>5개 이상의 직선</b>은 강한 라인 공격, <b>3~4개 직선</b>은 짧은 공격이에요. 3개 이상 직선이 완성되면 상하좌우로 이어진 같은 색 돌도 함께 터져요. 대각선은 제외하며, 5개 이상 직선의 라인 보너스는 유지됩니다.</p><h3>모양 족보 보너스</h3><p>계단·번개·U자·H자·고리·왕관·삼지창·마법진·다이아몬드를 추가했어요. 게임 아래의 모양 족보 버튼에서 실제 모양과 배점을 볼 수 있어요.</p><p>직선 4 ×1.2 · 직선 5 ×1.5 · 장창(직선 6 이상) ×2<br>L자 ×1.8 · T자 ×2.2 · 십자 ×2.8<br>사각 고리(2×2 포함) ×1.6 · 긴 연결(7개) ×1.7 · 대연결(8개 이상) ×2.4</p><p>L·T·십자는 중심에서 각 방향으로 2칸 이상의 팔이 필요해요. 같은 색 연결마다 가장 높은 족보 하나만 적용하고, 콤보·피버 배수는 그 뒤에 곱해요. 사각형만으로는 터지지 않고 직선 3개 조건이 먼저 필요해요.</p><h3>준비와 전투 조작</h3><p>준비 중에는 원하는 두 돌을 자유롭게 바꿔요. 전투의 기본 조작은 <b>행·열 밀기</b>예요. 돌을 좌우로 밀면 가로줄이, 위아래로 밀면 세로줄이 한 칸씩 움직여요. 끝의 돌은 반대편으로 돌아와요.</p><p>터지기 전까지 빛나는 돌도 밀 수 있어요. 그 돌로 새 줄을 만들면 콤보가 추가돼요. 같은 돌끼리 만든 줄은 한 번만 인정해요.</p><h3>비교용 전투 조작</h3><p><b>인접 교환</b>은 이웃한 두 돌을 바꿔요.<br><b>자유 교환</b>은 원하는 두 돌을 탭하거나 드래그해요. 마지막 교환 후 1초 동안 다른 돌도 옮길 수 있어요. 다시 교환하면 노란 선이 처음부터 줄어들고, 터질 돌이 조금씩 커져요.</p><h3>콤보와 피버</h3><p>한꺼번에 터진 묶음은 1콤보, 낙하 후 다시 터지면 +1이에요. 제거와 낙하가 끝나면 다음 콤보까지 4초가 주어져요. 카드 옆 COMBO 아래에서 남은 시간을 볼 수 있어요. 5콤보부터 8초 동안 피해가 2배예요.</p><h3>캐릭터 스킬</h3><p>돌을 지우거나 시간이 지나면 게이지가 차요. READY! 카드를 누르면 스킬이 발동합니다. 0초에는 마지막 조작과 예약한 공격을 마치고 남은 READY 스킬을 왼쪽부터 한 번씩 사용해요. 대상이 없으면 건너뛰어요. 스킬로 직접 만든 조합은 터지지만, 낙하 후에는 올 클리어 ×6만 인정해요.<br> 기사: 불 전체 제거 · 마법사: '+(lab?'굽이치는 물결':'세로 물결')+' · 정찰병: 풀 모아 족보 조립 · '+(lab?'사제는 빛으로 X자 제거 · 주술사는 한 색을 전부 어둠으로 변환 · 수호자는 함께 터지는 빙폭탄 2개 제작.':'사제는 십자 제거 · 주술사는 3×3 제거 · 수호자는 폭탄과 십자 아이템 제작.')+' 6명 중 서로 다른 3명을 편성할 수 있어요. 대상은 자동으로 선택돼요. 숲의 집결은 풀 3개 이상이 필요하고, 수호자는 일반 돌 2개가 필요해요. 재배치와 아이템 제작 자체로는 점수가 오르지 않고, 실제 제거될 때 콤보·점수를 얻어요. 별도 쿨타임 없이 게이지 100%면 사용할 수 있어요. 초당 3%, 자기 속성 돌을 실제로 제거하면 개당 8%가 충전돼요. 스킬이 직접 지운 돌은 사용한 캐릭터 자신을 충전하지 않아요.</p><h3>준비와 전투</h3><p>준비 중에는 자유 배치가 가능하고 자동 매치는 일어나지 않아요. 아래 설정에서 준비 리더를 선택하면 준비 시작 때 그 캐릭터의 준비 스킬이 자동으로 1회 발동해요. 색칠은 3회 쓸 수 있어요. 전투 시작 후에는 준비 도구를 쓰지 않아요. 60초 안에 적 HP를 모두 깎으면 승리합니다.</p><p>같은 판 번호는 같은 초기판을 만듭니다. 같은 조건으로 비교해 보고 결과 화면에서 느낌을 남겨 주세요. 별 시간 기준과 피해 수치는 검증용 초안입니다.</p>');};
 $('#artBtn').onclick=()=>showDialog('<p class="eyebrow">SELECTED ARTWORK</p><h2>우리가 고른 시안</h2><div class="art-gallery"><img src="assets/art-reference.png" alt="최종 선택한 전투 및 블록 시안"><img src="assets/map-reference.png" alt="50스테이지 지역 맵 시안"></div><p>캐릭터는 선택한 시안에서 분리한 컷아웃, 조약돌은 원본 화면에서 잘라 사용했어요.</p>');
 $$('[data-view]').forEach(b=>b.onclick=()=>{if(b.dataset.view==='party'||b.dataset.view==='hero'){if(!state.finished&&!state.paused)pause();$('#partyEditor').scrollIntoView({behavior:'smooth',block:'center'});toast('동료 3명과 리더를 고르고 다시 시작해 주세요.');return;}pause();const views={map:['지역 지도','<div class="map-preview"><img src="assets/map-reference.png" alt="가로로 연결되는 50스테이지 맵"></div><p>맵은 방향을 확인하는 시안이에요. 이번 실험은 퍼즐 한 판에 집중합니다.</p>'],hero:['원정대의 영웅','<p>기사, 마법사, 정찰병의 공격력은 모든 실험에서 같게 고정했어요. 실제 게임에서는 여러 동료 중 3명을 편성합니다.</p>'],party:['3인 동료 편성','<p>불의 기사 · 물의 마법사 · 풀의 정찰병.<br>카드가 READY!가 되면 눌러 고유 스킬을 사용해요.</p>'],relic:['유물 도감','<p>실제 기획에서는 3별 유물을 모아 세트를 완성하면 기본 능력치가 올라갑니다. 비교 실험에서는 유물 보너스를 적용하지 않아요.</p>'],summon:['동료 수집','<p>동료 수집과 소환은 후속 범위예요. 지금은 기본 퍼즐의 재미를 확인합니다.</p>'],shop:['상점과 소모품','<p>반입 소모품과 현장 획득 도구는 후속 실험에서 추가합니다. 지금은 기본 조작을 같은 조건으로 비교해요.</p>']};const [title,content]=views[b.dataset.view];showDialog(`<h2>${title}</h2>${content}<p>창을 닫고 화면의 계속하기를 눌러 주세요.</p>`);});
 $('#infoDialog').addEventListener('close',()=>{
@@ -605,4 +582,4 @@ updateLeaderOptions();startNew();renderHistory();
 
 
 
-document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 99':'액션 99')+'</span>');
+document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 100':'액션 100')+'</span>');

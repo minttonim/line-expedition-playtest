@@ -42,18 +42,39 @@ function flash(host,klass,frames,ms,delay=0){
  return fx;
 }
 
-export function showBlessing(board,card,cells){
- card.animate([{filter:'brightness(1.6)'},{filter:'brightness(1)'}],{duration:700});
- if(cells){
-  for(const i of cells)flash(board.querySelector('[data-index="'+i+'"]'),'lit-stone',
-   [{opacity:1,transform:'scale(.7)'},{opacity:0,transform:'scale(1.32)'}],470);
-  return;
+export function showRadiance(board,{index,rays}){
+ const rect=board.getBoundingClientRect();
+ const center=i=>{
+  const r=board.querySelector('[data-index="'+i+'"]').getBoundingClientRect();
+  return [r.left-rect.left+r.width/2,r.top-rect.top+r.height/2];
+ };
+ const [x,y]=center(index);
+ const parent=board.parentElement,pr=parent.getBoundingClientRect();
+ const layer=flash(parent,'radiant-x',[
+  {opacity:0},{opacity:1,offset:.14},{opacity:1,offset:.64},{opacity:0}
+ ],720);
+ Object.assign(layer.style,{left:rect.left-pr.left+'px',top:rect.top-pr.top+'px',width:rect.width+'px',height:rect.height+'px'});
+ layer.style.setProperty('--cx',x+'px');
+ layer.style.setProperty('--cy',y+'px');
+ // Aim at actual tile centers even when the board stretches on a tall phone.
+ for(const ray of rays){
+  if(!ray.length)continue;
+  const [ex,ey]=center(ray.at(-1));
+  const beam=document.createElement('i');
+  beam.style.width=(Math.hypot(ex-x,ey)+rect.width*.05)+'px';
+  beam.style.rotate=Math.atan2(ey-y,ex-x)+'rad';
+  layer.append(beam);
+  const reach=(80+65*ray.length)/550;
+  beam.animate([{transform:'scale(0,.25)'},{transform:'scale(1,1.2)',offset:reach},
+   {transform:'scale(1,1)',offset:.64},
+   {transform:'scale(1,.1)'}],{duration:550,delay:100,fill:'both'});
  }
- const fx=flash(board,'blessing-wave',[
-  {opacity:0,transform:'translateY(65%) scale(.6)'},{opacity:1,transform:'none',offset:.38},
-  {opacity:1,offset:.72},{opacity:0,transform:'translateY(-24%) scale(.9)'}],850);
- const title=document.createElement('strong');title.textContent='다음 족보 ×2';fx.append(title);
- board.animate([{boxShadow:'inset 0 0 30px #ffd778'},{boxShadow:'inset 0 0 0 transparent'}],{duration:900});
+ const core=document.createElement('b');
+ layer.append(core);
+ core.animate([{transform:'scale(.12)'},{transform:'scale(1.1)',offset:.44},
+  {transform:'scale(.8)',opacity:0}],{duration:560,fill:'both'});
+ core.animate(['0% 0%','100% 0%','0% 100%','100% 100%','100% 100%'].map(backgroundPosition=>
+  ({backgroundPosition,easing:'steps(1,end)'})),{duration:560,fill:'both'});
 }
 
 export function showEclipse(board,cells,source){
@@ -87,7 +108,7 @@ export function showBond(board,cells,trigger=false){
 }
 
 export function renderDeck(party,skills){
- const labels=['불 전체 제거','물결 제거','풀 족보 조립','족보 강화','한 색 → 어둠','폭탄 두 곳 연결'];
+ const labels=['불 전체 제거','물결 제거','풀 족보 조립','X자 제거','한 색 → 어둠','폭탄 두 곳 연결'];
  const area=document.querySelector('.deck-notes');
  area.replaceChildren();
  for(const [slot,id] of party.entries()){

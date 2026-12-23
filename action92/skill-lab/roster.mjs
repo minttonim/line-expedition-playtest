@@ -3,7 +3,7 @@ export const HEROES=Object.freeze([
  {id:'knight',name:'기사',attribute:'불',color:0,tint:'#d78168',popup:'FIRE BURST!'},
  {id:'mage',name:'마법사',attribute:'물',color:1,tint:'#83bed6',popup:'WATER WAVE!'},
  {id:'ranger',name:'정찰병',attribute:'풀',color:2,tint:'#a5bc7c',popup:'FOREST GATHER!'},
- {id:'cleric',name:'사제',attribute:'빛',color:3,tint:'#dfbd71',popup:'BLESSING!'},
+ {id:'cleric',name:'사제',attribute:'빛',color:3,tint:'#dfbd71',popup:'RADIANT X!'},
  {id:'shaman',name:'주술사',attribute:'어둠',color:4,tint:'#ad91bd',popup:'MOON ECLIPSE!'},
  {id:'guardian',name:'수호자',attribute:'서리',color:5,tint:'#a0d8dc',popup:'TWIN BOMBS!'}
 ]);
@@ -13,7 +13,7 @@ export const EXTRA_PREP_SKILLS=Object.freeze([
  {name:'빙결 정렬',description:'무작위 세로 한 줄을 같은 색끼리 정렬'}
 ]);
 export const EXTRA_SKILLS=Object.freeze([
- {name:'빛의 축복',role:'족보 강화',color:'#ffe29b',axis:'bless',description:'다음 족보가 포함된 퍼즐 공격 1회의 점수와 피해가 2배예요. 기본 3매치에는 소모되지 않아요.'},
+ {name:'빛의 교차',role:'X자 제거',color:'#ffe29b',axis:'diagonal',description:'판 중앙에서 네 방향으로 빛이 뻗어 X자로 최대 11칸을 터뜨려요. 경로에 있는 아이템도 발동해요.'},
  {name:'개기월식',role:'속성 변환',color:'#c5a6db',axis:'eclipse',description:'일반 돌 한 색을 모두 어둠으로 바꿔요. 바로 연결되는 색을 우선해요.'},
  {name:'쌍둥이 빙폭탄',role:'연동 폭탄 제작',color:'#b5f1ed',axis:'items',description:'떨어진 두 자리에 빙폭탄을 만들어요. 하나가 매치나 폭발에 닿으면 두 곳 모두 3×3으로 터져요.'}
 ]);
@@ -46,7 +46,19 @@ function forgePlan(b,index,columns,rng){
 export function planExtraSkill(hero,phase,board,ids,index,reserved=new Set(),columns=6,rng=Math.random){
  const b=mask(board,ids,reserved);
  if(phase==='battle'){
-  if(hero===3)return{hero,phase,kind:'bless',axis:'bless',multiplier:2,cells:[],index:0};
+  if(hero===3){
+   if(!Number.isInteger(index)||b[index]==null)return null;
+   const rays=[[-1,-1],[-1,1],[1,-1],[1,1]].map(([dy,dx])=>{
+    const ray=[];
+    let x=index%columns+dx,y=Math.floor(index/columns)+dy;
+    for(;x>=0&&x<columns&&y>=0&&y*columns<b.length;x+=dx,y+=dy){
+     const i=y*columns+x;
+     if(b[i]!=null)ray.push(i);
+    }
+    return ray;
+   });
+   return {hero,phase,kind:'clear',axis:'diagonal',cells:[index,...rays.flat()],rays,index};
+  }
   if(hero===4){
    if(!normal(index)||index===4)return null;
    const cells=b.flatMap((v,i)=>v===index?[i]:[]);
@@ -65,7 +77,18 @@ export function randomExtraTarget(hero,phase,board,ids,reserved=new Set(),rng=Ma
  if(phase==='prep'){
   return pick(Array.from({length:columns},(_,i)=>i).filter(i=>planExtraSkill(hero,phase,board,ids,i,reserved,columns)),rng);
  }
- if(hero===3)return 0;
+ if(hero===3){
+  // Prefer a central X. If those cells are busy, use the nearest available center.
+  const cx=(columns-1)/2,cy=(board.length/columns-1)/2;
+  let nearest=Infinity,choices=[];
+  for(let i=0;i<board.length;i++){
+   if(board[i]==null||reserved.has(ids[i]))continue;
+   const distance=(i%columns-cx)**2+(Math.floor(i/columns)-cy)**2;
+   if(distance<nearest){nearest=distance;choices=[];}
+   if(distance===nearest)choices.push(i);
+  }
+  return pick(choices,rng);
+ }
  const b=mask(board,ids,reserved);
  if(hero===4){
   const colors=[...new Set(b.filter(v=>normal(v)&&v!==4))];
@@ -78,12 +101,6 @@ export function randomExtraTarget(hero,phase,board,ids,reserved=new Set(),rng=Ma
  return pick(ready.length?ready:available,rng);
 }
 
-// The blessing affects one awarded puzzle hit, including its simultaneous lines.
-export function blessScore(score,active){
- if(!active||!score.recipe)return score;
- return {...score,lineDamage:score.lineDamage*2,matchDamage:score.matchDamage*2,total:score.total*2,
-  recipe:'축복 ×2 · '+score.recipe,blessed:true};
-}
 export function planExtraPrep(hero,board,ids,rng=Math.random,columns=6){
  if(hero===5){const i=randomExtraTarget(hero,'prep',board,ids,new Set(),rng,columns);return i===null?null:planExtraSkill(hero,'prep',board,ids,i,new Set(),columns);}
  const color=hero;

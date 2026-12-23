@@ -17,19 +17,14 @@
 .deck-notes b{margin-right:7px;color:#203e32}
 .hero-card .skill-label{position:absolute;top:0;left:0;right:0;border-radius:6px 6px 0 0;background:#132633e8;color:#fff6d4;font-size:2.25cqw;font-weight:800;line-height:1.7;white-space:nowrap;pointer-events:none}
 .hero-card em:not([hidden]){top:-13%;left:4%}
-.hero-card.blessed .skill-label{background:#693e0c;color:#ffe686}
-.hero-card.blessed .skill-label::before{content:'✦ '}
-.hero-card.blessed{border-color:#ffe073;box-shadow:0 0 10px #ffd85e}
-.hero-card.blessed::before{content:attr(data-blessing);position:absolute;z-index:8;left:50%;top:-21%;transform:translateX(-50%);padding:.4cqw 1.5cqw;border-radius:8px;background:#ffe491;color:#4b2909;font-weight:900;font-size:2.55cqw;white-space:nowrap;pointer-events:none}
-.hero-card.blessed em{visibility:hidden}
-.blessing-wave{inset:26% 0 auto;display:grid;justify-items:center;overflow:visible}
-.blessing-wave::before{content:'';width:24%;aspect-ratio:1;background:url('../assets/fx-prep-3-v1.png') 100% 0/200% 200%}
-.blessing-wave strong{color:#ffea9d;font-size:4.8cqw;background:linear-gradient(90deg,transparent,#442b0bea 22% 78%,transparent);padding:.8cqw 9cqw}
-.lit-stone,.ice-shock{inset:1%;border-radius:50%;border:3px solid #ffe793;box-shadow:inset 0 0 11px #ffcb51}
+.radiant-x{inset:0;overflow:visible}
+.radiant-x i,.radiant-x b{position:absolute;top:var(--cy);left:var(--cx)}
+.radiant-x i{height:3.6%;translate:0 -50%;transform-origin:left center;border-radius:50%;background:linear-gradient(transparent,#ffaf23 23%,#fff799 38%,#fff 45% 55%,#fff799 62%,#ffaf23 77%,transparent);box-shadow:0 0 12px #ffbd3c}
+.radiant-x b{width:58%;aspect-ratio:1;translate:-50% -50%;rotate:45deg;background:url('../assets/fx-main-3-v1.png') 0 0/200% 200% no-repeat}
+.ice-shock{inset:1%;border-radius:50%;border:3px solid #bcefff;box-shadow:inset 0 0 12px #57daff}
 .moon-source,.moon-ring{inset:2%;background:no-repeat center/contain}
 .moon-ring{inset:-15%;background-image:url('../assets/fx-eclipse-ring-v1.png')}
 .tile[data-color="4"].skill-forged::after{border-color:#cb92ff;box-shadow:0 0 10px #b475ff}
 .tile.twin-bomb::before{content:'';position:absolute;inset:0;border:2px dashed #a5eeff;border-radius:50%;pointer-events:none}
 .tile.twin-bomb.clearing::before{opacity:0}
 .frost-link{height:3px;background:#d7fcff;box-shadow:0 0 7px #55c9ff;transform-origin:left center}
-.ice-shock{border-color:#bcefff;box-shadow:inset 0 0 12px #57daff}
