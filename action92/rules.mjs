@@ -7,11 +7,40 @@ export function adjacent(a,b,columns){return Math.abs(Math.floor(a/columns)-Math
 export function swap(board,a,b){const n=board.slice();[n[a],n[b]]=[n[b],n[a]];return n;}
 export function shift(board,index,axis,direction,rules){const n=board.slice(),d=direction>0?1:-1;const row=Math.floor(index/rules.columns),col=index%rules.columns;if(axis==='row'){for(let c=0;c<rules.columns;c++)n[row*rules.columns+(c+d+rules.columns)%rules.columns]=board[row*rules.columns+c];}else{for(let r=0;r<rules.rows;r++)n[((r+d+rules.rows)%rules.rows)*rules.columns+col]=board[r*rules.columns+col];}return n;}
 export function matchRuns(board,rules){const runs=[],isItem=v=>v>=rules.colors&&v<rules.colors+3;for(const axis of ['row','column']){const count=axis==='row'?rules.rows:rules.columns,length=axis==='row'?rules.columns:rules.rows;for(let lane=0;lane<count;lane++)for(let color=0;color<rules.colors;color++){let cells=[];const flush=()=>{if(cells.length>=3&&cells.filter(i=>board[i]===color).length>=2)runs.push({color,cells:cells.slice(),axis});cells=[];};for(let step=0;step<length;step++){const i=axis==='row'?lane*rules.columns+step:step*rules.columns+lane;if(board[i]===color||isItem(board[i]))cells.push(i);else flush();}flush();}}return runs;}
-export function detect(board,rules){const runs=matchRuns(board,rules),lines=runs.filter(x=>x.cells.length>=rules.lineLength),small=runs.filter(x=>x.cells.length<rules.lineLength);
+export function detect(board,rules){return detectRuns(board,rules,matchRuns(board,rules));}
+function detectRuns(board,rules,runs,spentItems){
+const lines=runs.filter(x=>x.cells.length>=rules.lineLength),small=runs.filter(x=>x.cells.length<rules.lineLength);
 const lineCells=[...new Set(lines.flatMap(x=>x.cells))],claimed=new Set(lineCells);
 const connected=new Set(runs.flatMap(x=>x.cells)),queue=[...connected];
 for(let k=0;k<queue.length;k++){const i=queue[k],row=Math.floor(i/rules.columns),col=i%rules.columns;const neighbors=[];if(col>0)neighbors.push(i-1);if(col<rules.columns-1)neighbors.push(i+1);if(row>0)neighbors.push(i-rules.columns);if(row<rules.rows-1)neighbors.push(i+rules.columns);for(const next of neighbors){if(!connected.has(next)&&board[i]<rules.colors&&board[next]===board[i]){connected.add(next);queue.push(next);}}}
-for(const group of recipeGroups(board,rules,[...connected].filter(i=>board[i]<rules.colors))){if(!group.lineShape)continue;const shapeCells=new Set(group.cells);for(const i of group.cells)if(!claimed.has(i)){claimed.add(i);lineCells.push(i);}for(let k=lines.length-1;k>=0;k--)if(lines[k].cells.some(i=>shapeCells.has(i)))lines.splice(k,1);lines.push({color:board[group.cells[0]],cells:group.cells,axis:'connected',shape:true});}const matchCells=[...connected].filter(i=>!claimed.has(i));return expandItems(board,rules,{lines,small,lineCells,matchCells,allCells:[...lineCells,...matchCells]});}
+for(const group of recipeGroups(board,rules,[...connected].filter(i=>board[i]<rules.colors))){if(!group.lineShape)continue;const shapeCells=new Set(group.cells);for(const i of group.cells)if(!claimed.has(i)){claimed.add(i);lineCells.push(i);}for(let k=lines.length-1;k>=0;k--)if(lines[k].cells.some(i=>shapeCells.has(i)))lines.splice(k,1);lines.push({color:board[group.cells[0]],cells:group.cells,axis:'connected',shape:true});}const matchCells=[...connected].filter(i=>!claimed.has(i));return expandItems(board,rules,{lines,small,lineCells,matchCells,allCells:[...lineCells,...matchCells]},spentItems);}
+// One ledger per fall. Track stone identities, not coordinates or swipe direction.
+// A shorter remainder of a credited run is not a new combination.
+export function openMatchWindow(board,ids,rules,found){
+ const credited=matchRuns(board,rules).map(run=>new Set(run.cells.map(i=>ids[i])));
+ const spent=new Set(found.items.map(item=>ids[item.index]));
+ const claimed=new Set(found.allCells.map(i=>ids[i]));
+ const broken=new Set();
+ function capture(board,ids,preview=false){
+  const visible=board.map((color,i)=>broken.has(ids[i])?null:color);
+  const fresh=matchRuns(visible,rules).filter(run=>
+   !credited.some(paid=>run.cells.every(i=>paid.has(ids[i]))));
+  if(!fresh.length)return null;
+  const triggers=new Set(fresh.flatMap(run=>run.cells));
+  // A second line can use a marked stone. Its old neighbours and item blasts
+  // don't earn points again just for touching it.
+  const live=visible.map((color,i)=>claimed.has(ids[i])&&!triggers.has(i)?null:color);
+  const result=detectRuns(live,rules,fresh,ids.flatMap((id,i)=>spent.has(id)?[i]:[]));
+  if(preview)return result;
+  for(const run of fresh)credited.push(new Set(run.cells.map(i=>ids[i])));
+  for(const item of result.items)spent.add(ids[item.index]);
+  const added=result.allCells.filter(i=>!claimed.has(ids[i]));
+  for(const i of added)claimed.add(ids[i]);
+  return {found:result,added};
+ }
+ return {capture,claimed,broken,preview:(board,ids)=>capture(board,ids,true)};
+}
+
 // A straight triple ignites the preparation group; then follow every bend and branch.
 export function detectPrepared(board,rules){
  const groups=[],cols=rules.columns;
@@ -43,7 +72,7 @@ export function detectPrepared(board,rules){
 export function classifyRecipe(cells,columns=6){return inspectRecipe(cells,columns).best;}
 function inspectRecipe(cells,columns){let lineShape=false;const set=new Set(cells),has=(r,c)=>r>=0&&c>=0&&c<columns&&set.has(r*columns+c);let best={name:'기본 연결',multiplier:1};const offer=(name,multiplier,id=null)=>{if(id||['L자','T자','십자','사각 고리'].includes(name))lineShape=true;if(multiplier>best.multiplier)best=id?{name,multiplier,id}:{name,multiplier};};for(const i of set){const r=Math.floor(i/columns),c=i%columns;let arms=[];for(const [dr,dc]of [[-1,0],[0,1],[1,0],[0,-1]]){let n=0;while(has(r+dr*(n+1),c+dc*(n+1)))n++;arms.push(n);}const long=arms.map(n=>n>=2);if(long.every(Boolean))offer('십자',2.8);if(long.filter(Boolean).length>=3)offer('T자',2.2);for(let d=0;d<4;d++)if(long[d]&&long[(d+1)%4])offer('L자',1.8);if(has(r,c+1)&&has(r+1,c)&&has(r+1,c+1))offer('사각 고리',1.6);const length=Math.max(arms[0]+arms[2]+1,arms[1]+arms[3]+1);if(length>=6)offer('장창',2);else if(length>=5)offer('직선 5',1.5);else if(length>=4)offer('직선 4',1.2);}if(set.size>=8)offer('대연결',2.4);else if(set.size>=7)offer('긴 연결',1.7);for(const recipe of matchingShapeRecipes(cells,columns))offer(recipe.name,recipe.multiplier,recipe.id);return {best,lineShape};}
 function recipeGroups(board,rules,cells){const allowed=new Set(cells),seen=new Set(),groups=[];for(const start of allowed){if(seen.has(start))continue;const group=[start];seen.add(start);for(let k=0;k<group.length;k++){const i=group[k];for(const j of [i-1,i+1,i-rules.columns,i+rules.columns])if(allowed.has(j)&&!seen.has(j)&&board[j]===board[start]&&adjacent(i,j,rules.columns)){seen.add(j);group.push(j);}}const {best,lineShape}=inspectRecipe(group,rules.columns);groups.push({cells:group,...best,lineShape});}return groups;}
-function expandItems(board,rules,found){found.groups=recipeGroups(board,rules,found.allCells.filter(i=>board[i]!==null&&board[i]<rules.colors));const cells=new Set(found.allCells),normal=new Set(found.allCells),queue=[],activated=new Set(),items=[];const isItem=i=>board[i]>=rules.colors&&board[i]<rules.colors+3;for(let j=0;j<board.length;j++)if(isItem(j)&&normal.has(j))queue.push(j);for(let k=0;k<queue.length;k++){const j=queue[k];if(activated.has(j))continue;activated.add(j);const type=board[j]-rules.colors,targets=[j],r=Math.floor(j/rules.columns),c=j%rules.columns;if(type===0)for(let rr=Math.max(0,r-1);rr<=Math.min(rules.rows-1,r+1);rr++)for(let cc=Math.max(0,c-1);cc<=Math.min(rules.columns-1,c+1);cc++)targets.push(rr*rules.columns+cc);if(type===1)for(let t=0;t<board.length;t++)if(Math.floor(t/rules.columns)===r||t%rules.columns===c)targets.push(t);items.push({index:j,type,cells:[...new Set(targets)]});for(const t of targets){if(board[t]===null)continue;cells.add(t);if(isItem(t)&&!activated.has(t))queue.push(t);}}const allClear=isFullBoardClear([...cells],rules);if(allClear){found.lineCells=[...cells];found.lines=[{cells:[...cells],color:board.find(v=>v!==null&&v<rules.colors)??0,axis:'connected',allClear:true}];}const line=new Set(found.lineCells);return{...found,allClear,items,itemCells:[...cells].filter(i=>!normal.has(i)),matchCells:[...cells].filter(i=>!line.has(i)),allCells:[...cells]};}
+function expandItems(board,rules,found,spentItems=[]){found.groups=recipeGroups(board,rules,found.allCells.filter(i=>board[i]!==null&&board[i]<rules.colors));const cells=new Set(found.allCells),normal=new Set(found.allCells),queue=[],activated=new Set(spentItems),items=[];const isItem=i=>board[i]>=rules.colors&&board[i]<rules.colors+3;for(let j=0;j<board.length;j++)if(isItem(j)&&normal.has(j))queue.push(j);for(let k=0;k<queue.length;k++){const j=queue[k];if(activated.has(j))continue;activated.add(j);const type=board[j]-rules.colors,targets=[j],r=Math.floor(j/rules.columns),c=j%rules.columns;if(type===0)for(let rr=Math.max(0,r-1);rr<=Math.min(rules.rows-1,r+1);rr++)for(let cc=Math.max(0,c-1);cc<=Math.min(rules.columns-1,c+1);cc++)targets.push(rr*rules.columns+cc);if(type===1)for(let t=0;t<board.length;t++)if(Math.floor(t/rules.columns)===r||t%rules.columns===c)targets.push(t);items.push({index:j,type,cells:[...new Set(targets)]});for(const t of targets){if(board[t]===null)continue;cells.add(t);if(isItem(t)&&!activated.has(t))queue.push(t);}}const allClear=isFullBoardClear([...cells],rules);if(allClear){found.lineCells=[...cells];found.lines=[{cells:[...cells],color:board.find(v=>v!==null&&v<rules.colors)??0,axis:'connected',allClear:true}];}const line=new Set(found.lineCells);return{...found,allClear,items,itemCells:[...cells].filter(i=>!normal.has(i)),matchCells:[...cells].filter(i=>!line.has(i)),allCells:[...cells]};}
 export function detectSkillClear(board,rules,cells){return expandItems(board,rules,{lines:[],small:[],lineCells:[],matchCells:cells.slice(),allCells:cells.slice()});}
 function refillColor(rules,rng,sealedColor){
  if(rng()<rules.itemChance)return rules.colors+Math.floor(rng()*3);
