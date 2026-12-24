@@ -76,15 +76,25 @@ export function landing(board,groups){
 }
 // One beat per new stone. A closing edge lights with the stone that closes it.
 export const LINK_BEAT_MS=60;
+const LEAD=2;
+export const FIRST_POP_MS=LEAD*LINK_BEAT_MS;
+// One timeline per match. Interpolate only up to the next actual burst so
+// slow frames cannot make the light run ahead of the stones being removed.
+export function linkPhase(count,clock,now){
+ const last=count-1;
+ const position=clock.beat<0?Math.min(LEAD,(now-clock.start)/LINK_BEAT_MS)
+   :LEAD+clock.beat+cl((now-clock.at)/LINK_BEAT_MS);
+ const progress=Math.min(last,Math.max(0,position));
+ const fade=clock.beat<0?0:cl((position-Math.max(last,LEAD))/Math.max(1,Math.min(LEAD,last)));
+ return {progress,brightness:1-.9*fade};
+}
 export function linkTiming(count){
  const duration=Math.max(0,count-1)*LINK_BEAT_MS;
- return {duration,previewMs:Math.max(140,duration+20),pulseMs:100,
+ return {duration,previewMs:FIRST_POP_MS,pulseMs:100,
   lag:Array.from({length:count},(_,j)=>Math.max(0,j*LINK_BEAT_MS-40)),
   progress:elapsed=>cl(elapsed/Math.max(1,duration))};
 }
-export function previewTime(groups,columns){
- return linkTiming(Math.max(0,...groups.filter(g=>!g.item).map(g=>g.allClear?columns:g.cells.length))).previewMs;
-}
+// The first burst is shared even when the lines have different lengths.
 // A stone can participate in a second match while the first is still glowing.
 const linksByStone=new WeakMap();
 function updateTip(node,owners){
@@ -93,8 +103,8 @@ function updateTip(node,owners){
  if(brightness>0)node.style.setProperty('--tip-brightness',String(brightness));
  else node.style.removeProperty('--tip-brightness');
 }
-export function linkStones(board,group,columns,start=performance.now()){
- const {edges,order}=connectedShapeTrace(group.cells,columns);
+export function linkStones(board,group,columns,clock){
+ const {edges,order}=group.trace??connectedShapeTrace(group.cells,columns);
  if(!edges.length)return;
  const nodes=new Map(group.cells.map((i,j)=>[i,tile(board,group.ids[j])]));
  const [tint,core]=palettes[group.color]||palettes[3];
@@ -108,7 +118,7 @@ export function linkStones(board,group,columns,start=performance.now()){
  const owner=Symbol('connection');
  const lit=new Set();
  const endpoint=nodes.get(order.at(-1));
- let highlighting=true,head=null,beatAt=0,broken=0;
+ let highlighting=true,head=null;
  function release(node){
   if(!lit.delete(node))return;
   const owners=linksByStone.get(node);
@@ -122,7 +132,6 @@ export function linkStones(board,group,columns,start=performance.now()){
  function endHighlight(){
   if(!highlighting)return;
   highlighting=false;
-  beatAt=performance.now();
   // The last stone keeps its own light even after its last beam disappears.
   for(const node of lit)if(node!==endpoint)release(node);
  }
@@ -149,16 +158,11 @@ export function linkStones(board,group,columns,start=performance.now()){
  }
  paint(board,(now,rect)=>{
   // Only surviving endpoints can draw a beam. Track the tip by stone identity.
-  const points=new Map(),elapsed=now-start,progress=(highlighting?timing.progress(elapsed):1)*(order.length-1);
+  const {progress,brightness}=linkPhase(order.length,clock,now);
+  const points=new Map(),elapsed=now-clock.start;
   const front=order[Math.round(progress)];
   const size=rect.width/columns/54;
-  // Follow the actual burst beats. A shorter row finishes its fade independently.
-  if(!highlighting){
-   const count=order.reduce((n,i)=>n+Number(nodes.get(i)?.classList.contains('clearing')),0);
-   if(count>broken){if(broken)beatAt=now;broken=count}
-  }
-  const fade=highlighting?0:cl((Math.max(0,broken-1)+cl((now-beatAt)/LINK_BEAT_MS))/(order.length-1));
-  const brightness=1-.9*fade;
+  if(clock.beat>=0&&progress===order.length-1)endHighlight();
   let live=0;
   for(const [j,i] of order.entries()){
    const node=nodes.get(i);
@@ -201,7 +205,6 @@ export function linkStones(board,group,columns,start=performance.now()){
   }
   return true;
  },true);
- return endHighlight;
 }
 export function fireItems(board,plan,interval,columns,rows){
  if(!plan.origins.length)return;

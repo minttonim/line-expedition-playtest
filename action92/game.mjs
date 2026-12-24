@@ -1,7 +1,7 @@
 import {canFinishSettlement,readyAtTimeUp,canStartFinisher} from './settlement.mjs?v=action95';
 import {showExtraPuzzleVFX,showForge} from './extra-vfx.mjs?v=action92';
 import * as standardRoster from './roster.mjs?v=action89';
-import {blastPlan,timeBlasts,landing,linkStones,fireItems,previewTime,LINK_BEAT_MS} from './board-fx.mjs?v=action111';
+import {blastPlan,timeBlasts,landing,linkStones,fireItems,FIRST_POP_MS,LINK_BEAT_MS} from './board-fx.mjs?v=action112';
 import {connectedShapeTrace,burstSteps} from './shape-trace.mjs?v=action97';
 import {SHAPE_RECIPES,ALL_CLEAR_RECIPE} from './recipes.mjs?v=action89';
 import {createComboState,comboFraction,comboCount,beginComboProcessing,addComboHit,endComboProcessing} from './combo.mjs?v=action91';
@@ -269,7 +269,7 @@ if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyP
   labFx.showEclipse($('#board'),plan.cells,stoneSrc(plan.from));
   state.visualUntil=Math.max(state.visualUntil,clock()+850);
  }else showPuzzleVFX(hero,'main',plan.shapeCells||plan.cells,plan.index??index);
- $('#statusText').textContent=SKILLS[hero].name+(plan.patternName?' · '+plan.patternName+' 조립!':plan.paired?' · 두 폭탄 연결!':plan.axis==='eclipse'?' · '+names[plan.from]+' '+plan.cells.length+'개 → 어둠':plan.kind==='createItems'?' · 폭탄 + 십자 제작!':' 발동!');for(const i of plan.shapeCells||plan.cells){const cell=$('#board [data-index="'+i+'"]'),cls=plan.kind==='reorder'?'skill-gathered':'skill-forged';cell?.classList.add(cls);if(plan.kind==='createItems')cell?.querySelector('img').animate([{transform:'scale(.3)',filter:'brightness(1.8)'},{transform:'scale(1.22)',filter:'brightness(1.3)',offset:.6},{transform:'scale(1)',filter:'brightness(1)'}],{duration,easing:'ease-out'});setTimeout(()=>cell?.classList.remove(cls),1300);}state.events.push({type:'puzzleSkill',hero,plan,before,after:state.board.slice()});auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice(),idsBefore:[...previous.keys()],idsAfter:state.ids.slice()});renderHUD();if(!await delay(duration,token))return;}else{const found=detectSkillClear(detectionBoard(),state.rules,plan.cells),cells=found.allCells.filter(i=>!state.pendingVisual.has(state.ids[i])),ids=cells.map(i=>state.ids[i]),colors=cells.map(i=>state.board[i]);openWave(found,1);state.wave.skillIds=new Set(ids);for(const item of found.items||[])if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;mark(cells,'reserved');mark(cells,'skill-pending');const blasts=blastPlan(found,state.ids,new Set(ids),state.rules.columns);const previewMs=found.allClear?previewTime([found],state.rules.columns):180;anticipateItems(blasts,previewMs);if(plan.axis==='wave')labFx.showWave($('#board'),plan.path);else if(plan.axis==='diagonal')labFx.showRadiance($('#board'),plan);else showPuzzleVFX(hero,'main',cells,index);const endHighlight=found.allClear?startLink({allClear:true,color:3},performance.now()):null;
+ $('#statusText').textContent=SKILLS[hero].name+(plan.patternName?' · '+plan.patternName+' 조립!':plan.paired?' · 두 폭탄 연결!':plan.axis==='eclipse'?' · '+names[plan.from]+' '+plan.cells.length+'개 → 어둠':plan.kind==='createItems'?' · 폭탄 + 십자 제작!':' 발동!');for(const i of plan.shapeCells||plan.cells){const cell=$('#board [data-index="'+i+'"]'),cls=plan.kind==='reorder'?'skill-gathered':'skill-forged';cell?.classList.add(cls);if(plan.kind==='createItems')cell?.querySelector('img').animate([{transform:'scale(.3)',filter:'brightness(1.8)'},{transform:'scale(1.22)',filter:'brightness(1.3)',offset:.6},{transform:'scale(1)',filter:'brightness(1)'}],{duration,easing:'ease-out'});setTimeout(()=>cell?.classList.remove(cls),1300);}state.events.push({type:'puzzleSkill',hero,plan,before,after:state.board.slice()});auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice(),idsBefore:[...previous.keys()],idsAfter:state.ids.slice()});renderHUD();if(!await delay(duration,token))return;}else{const found=detectSkillClear(detectionBoard(),state.rules,plan.cells),cells=found.allCells.filter(i=>!state.pendingVisual.has(state.ids[i])),ids=cells.map(i=>state.ids[i]),colors=cells.map(i=>state.board[i]);openWave(found,1);state.wave.skillIds=new Set(ids);for(const item of found.items||[])if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;mark(cells,'reserved');mark(cells,'skill-pending');const blasts=blastPlan(found,state.ids,new Set(ids),state.rules.columns);const previewMs=found.allClear?FIRST_POP_MS:180;anticipateItems(blasts,previewMs);if(plan.axis==='wave')labFx.showWave($('#board'),plan.path);else if(plan.axis==='diagonal')labFx.showRadiance($('#board'),plan);else showPuzzleVFX(hero,'main',cells,index);const track=found.allClear?createLinkClock():null;if(track)startLink({allClear:true,color:3},track);
  const columns=state.rules.columns;
  const ordered=cells.slice().sort((a,b)=>a-b);
  const paths=[];
@@ -293,14 +293,13 @@ if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyP
  if(!await delay(previewMs,token))return;
  const interval=found.allClear?LINK_BEAT_MS:plan.axis==='wave'?80:diagonal?65:55;
  fireItems($('#board'),blasts,interval,columns,state.rules.rows);
- endHighlight?.();
  const feverMultiplier=ids.length?addCombo(1):(battleElapsed()<state.feverUntil?state.rules.feverMultiplier:1);
  const clearScore=found.allClear?scoreDetection(found,state.rules,1,feverMultiplier):null;
  const damage=clearScore?.total??Math.round(ids.length*state.rules.matchPerTile*feverMultiplier);
  state.score+=damage;
  renderPuzzleMeter();
  const hitScore=strike(damage,[hero],found.allClear,token,found.allClear?damage:0,true,{recipe:clearScore?.recipe||'',multiplier:feverMultiplier,baseScore:Math.round(damage/feverMultiplier)});
- if(!await popSteps(timeBlasts(steps,blasts),interval,token,diagonal,hitScore))return;
+ if(!await popSteps(timeBlasts(steps,blasts),interval,token,diagonal,hitScore,track))return;
  if(!await delay(150,token))return;const allRemoved=await dropWave(token,hero);
  if(!allRemoved)return;
  const removed=allRemoved.slice(0,ids.length);
@@ -352,21 +351,22 @@ function clearGroups(found){
  if(extras.size)groups.push({cells:[...extras],item:true});
  return groups;
 }
-function startLink(group,start){
+function createLinkClock(){return {start:performance.now(),beat:-1,at:0}}
+function startLink(group,track){
  const board=$('#board'),cols=state.rules.columns;
- if(!group.allClear)return linkStones(board,group,cols,start);
- // Full boards already burst in parallel rows. Trace those same rows together.
- const ends=[];
+ if(!group.allClear){
+  // Follow the same stone identities if the player shifts a live line.
+  group.trace=connectedShapeTrace(group.cells,cols);
+  return linkStones(board,group,cols,track);
+ }
  for(let i=0;i<state.rules.rows;i++){
   const cells=Array.from({length:cols},(_,j)=>i*cols+j);
-  ends.push(linkStones(board,{cells,ids:cells.map(k=>state.ids[k]),color:group.color},cols,start));
+  linkStones(board,{cells,ids:cells.map(k=>state.ids[k]),color:group.color},cols,track);
  }
- return ()=>ends.forEach(end=>end?.());
 }
-async function previewClearWave(groups,token,previewMs){
- const start=performance.now();
+async function previewClearWave(groups,token,previewMs,track){
  for(const group of groups){
-  if(!group.item)group.endHighlight=startLink(group,start);
+  if(!group.item)startLink(group,track);
   mark(group.ids.map(uid=>state.ids.indexOf(uid)).filter(i=>i>=0),'charging');
  }
  auditResolution({stage:'clearPreview',at:clock(),groups:groups.length,previewMs});
@@ -390,12 +390,13 @@ function strike(damage,colors,isLine,token,lineDamage,skill,feedback){
   cancel(){source?.remove()}
  };
 }
-async function popSteps(steps,interval,token,withSound,hitScore){
+async function popSteps(steps,interval,token,withSound,hitScore,track){
  const used=steps.flatMap(step=>step).filter(({uid})=>!state.wave.broken.has(uid));
  const last=used.at(-1)?.uid;
  if(!used.length){hitScore.fire();return true}
  const wave=state.wave,board=$('#board');
- for(const step of steps){
+ for(const [beat,step] of steps.entries()){
+  if(track){track.beat=beat;track.at=performance.now()}
   const hit=[],normal=[];
   for(const {uid,line} of step){
    const index=state.ids.indexOf(uid);
@@ -415,17 +416,13 @@ async function popSteps(steps,interval,token,withSound,hitScore){
  }
  return true;
 }
-async function clearTogether(groups,owner,token,blasts,hitScore){
- for(const group of groups)group.endHighlight?.();
+async function clearTogether(groups,owner,token,blasts,hitScore,track){
  const paths=[];
  for(const group of groups){
-  let ids=group.ids.filter(uid=>owner.has(uid));
+  const byCell=new Map(group.cells.map((cell,i)=>[cell,group.ids[i]]));
+  const order=group.allClear?group.cells.slice().sort((a,b)=>a-b):group.trace?.order??group.cells;
+  const ids=order.map(cell=>byCell.get(cell)).filter(uid=>owner.has(uid));
   if(!ids.length)continue;
-  if(group.allClear)ids.sort((a,b)=>state.ids.indexOf(a)-state.ids.indexOf(b));
-  else if(!group.item){
-   const cells=ids.map(uid=>state.ids.indexOf(uid)).filter(i=>i>=0);
-   ids=connectedShapeTrace(cells,state.rules.columns).order.map(i=>state.ids[i]);
-  }
   paths.push({...group,ids});
  }
  if(!paths.length){hitScore.fire();return true}
@@ -437,7 +434,7 @@ async function clearTogether(groups,owner,token,blasts,hitScore){
  const steps=burstSteps(paths,state.rules.columns);
  const interval=LINK_BEAT_MS;
  fireItems($('#board'),blasts,interval,state.rules.columns,state.rules.rows);
- return popSteps(timeBlasts(steps,blasts),interval,token,true,hitScore);
+ return popSteps(timeBlasts(steps,blasts),interval,token,true,hitScore,track);
 }
 
 function showTriggeredPairs(found){
@@ -475,7 +472,7 @@ async function playMatch(found,chain,token,owned=found.allCells){
  if(found.lineCells.length){mark(found.lineCells,'line');$('#battleBanner').textContent=score.recipe?`${score.recipe} · LINE ${Math.max(...found.lines.map(x=>x.cells.length))}`:`LINE ${Math.max(...found.lines.map(x=>x.cells.length))}`;state.lineCount+=found.lines.length;}
  if(found.matchCells.length){mark(found.allCells,'match');state.matchCount+=found.small.length;}
  if(remaining()<=0&&!state.settling)beginSettlement();
- const previewMs=previewTime(groups,state.rules.columns);
+ const previewMs=FIRST_POP_MS;
  const blasts=blastPlan(found,state.ids,owner,state.rules.columns);
  const ready=landing($('#board'),groups);
  if(ready){
@@ -484,9 +481,10 @@ async function playMatch(found,chain,token,owned=found.allCells){
   if(state.paused&&!await delay(0,token))return;
  }
  anticipateItems(blasts,previewMs);
- if(!await previewClearWave(groups,token,previewMs))return;
+ const track=createLinkClock();
+ if(!await previewClearWave(groups,token,previewMs,track))return;
  const hitScore=strike(score.total,[...new Set([...found.lines,...found.small].map(group=>group.color))],found.lineCells.length>0,token,score.lineDamage,false,{recipe:score.recipe,multiplier:feverMultiplier,baseScore:baseScore.total});
- if(!await clearTogether(groups,owner,token,blasts,hitScore))return;
+ if(!await clearTogether(groups,owner,token,blasts,hitScore,track))return;
  await delay(130,token);
 }
 // More matches can start during an earlier preview or the sequential pops.
@@ -713,4 +711,4 @@ updateLeaderOptions();startNew();renderHistory();
 
 
 
-document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 111':'액션 111')+'</span>');
+document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 112':'액션 112')+'</span>');
