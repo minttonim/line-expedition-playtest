@@ -65,7 +65,6 @@
 
 
 
-.tile.item-impact::after{inset:1%;border:2px solid #e6a85e;border-radius:6px;background:#e6a85e22}.tile.item-impact img{filter:brightness(1.18)}
 
 .skill-state{position:absolute;left:0;right:0;bottom:12%;font-size:2.5cqw;line-height:1.4;color:#d4e7dd;text-align:center;background:#1b2f38dc;pointer-events:none}.hero-card.skill-ready{border:2px solid #ffd367;box-shadow:0 0 10px #ffcc7477}.hero-card.skill-ready .skill-state{color:#ffdc73;background:#51452bea;animation:readyPulse .8s ease-in-out infinite alternate}.hero-card.skill-casting{border-color:#fff4be;box-shadow:0 0 14px #fff0a6}.hero-card i{height:8%;bottom:2%}.hero-card i b{background:#8cc9d7;transition:width .1s linear}.skill-buffs{position:absolute;left:3%;right:3%;bottom:1%;z-index:15;color:#d3ecfa;text-shadow:1px 2px #203641;font-size:2.8cqw;font-weight:800;pointer-events:none;text-align:center}.enemy-sprite.exposed{filter:drop-shadow(0 0 6px #c4e778)}.active-skill-fx{position:absolute;inset:0;overflow:hidden;z-index:16;pointer-events:none}.sword-cut{position:absolute;left:36%;top:25%;width:66%;height:7%;background:linear-gradient(90deg,transparent,#fff4d6 30%,#ffb13e 70%,transparent);transform:rotate(-35deg);animation:slashActive .5s ease-out both}.sword-cut.second{top:58%;transform:rotate(30deg);animation-delay:.08s}.water-ring{position:absolute;left:30%;top:10%;width:55%;height:80%;border:5px solid #a8edff;border-radius:50%;animation:waterActive .7s ease-out both}.water-ring.second{left:39%;animation-delay:.12s;border-color:#5abbdc}.arrow-shot{position:absolute;left:10%;top:43%;width:48%;height:3%;background:#e2f4b1;box-shadow:0 0 5px #c4e778;clip-path:polygon(0 30%,84% 30%,84% 0,100% 50%,84% 100%,84% 70%,0 70%);animation:arrowActive .35s ease-in both}.skill-damage{font-size:8cqw!important;white-space:nowrap;right:6%}.water-converted::after{border:3px solid #a4e9fc;box-shadow:0 0 10px #7cd8f4;inset:0}
 @keyframes slashActive{0%{scale:.1 1;opacity:0}25%{scale:1.2 1.6;opacity:1}100%{scale:1.4 .2;opacity:0}}@keyframes waterActive{0%{scale:.2;opacity:0}35%{opacity:1}100%{scale:1.5;opacity:0}}@keyframes arrowActive{from{translate:-45% 0;opacity:0}20%{opacity:1}to{translate:145% 0;opacity:0}}@keyframes readyPulse{to{filter:brightness(1.4)}}
@@ -224,3 +223,15 @@
 .game.settling .hero-card.skill-saved{border-color:#ffdc87;box-shadow:0 0 12px #ffc75c88}
 .game.settling .hero-card.skill-saved .skill-state{color:#fff1ab;background:#684316;font-size:2.85cqw}
 .result-score .last-summary{display:block;margin-top:1.2cqw;font-size:3.1cqw;color:#76501e;font-weight:700}
+
+/* Item anticipation uses the stone itself. Leave the tile hit box alone. */
+.board-fx{position:absolute;inset:0;width:100%;height:100%;z-index:9;pointer-events:none}
+.tile.line::after,.tile.blast-target::after,.tile.blast-source::after{display:none}
+.tile.charging:not(.clearing) img{animation:link-charge .14s ease-out both;filter:brightness(1.12)}
+.tile.blast-target:not(.clearing) img{animation:blast-ready .14s ease-out both;filter:brightness(1.12)}
+.board .tile.blast-source{z-index:10!important}
+.board .tile.blast-source:not(.clearing) img{animation:item-windup .14s ease-out var(--windup-delay,0ms) both;filter:drop-shadow(0 3px 3px #131924a8);border-radius:0;transition:none}
+.board .tile.blast-source.clearing img{animation:none;visibility:hidden}
+@keyframes link-charge{0%{scale:1}65%{scale:1.21}100%{scale:1.12}}
+@keyframes blast-ready{0%{scale:1}100%{scale:1.09}}
+@keyframes item-windup{0%,8%{scale:1}76%,88%{scale:2.1}100%{scale:2.05}}
