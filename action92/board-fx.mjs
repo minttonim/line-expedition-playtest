@@ -101,10 +101,10 @@ export function linkStones(board,group,columns,start=performance.now()){
  const {duration,lag,pulseMs:sizeTime}=timing;
  const owner=Symbol('connection');
  const lit=[];
- let active=true,head=null;
- function endLink(){
-  if(!active)return;
-  active=false;
+ let highlighting=true,head=null;
+ function endHighlight(){
+  if(!highlighting)return;
+  highlighting=false;
   for(const node of lit){
    const owners=linksByStone.get(node);
    owners.delete(owner);
@@ -136,8 +136,8 @@ export function linkStones(board,group,columns,start=performance.now()){
   node.classList.add('link-lit');
  }
  paint(board,(now,rect)=>{
-  if(!active)return false;
-  const points=new Map(),elapsed=now-start,progress=timing.progress(elapsed)*(order.length-1);
+  // During bursts only the beams remain. Skip an edge once either endpoint is clearing.
+  const points=new Map(),elapsed=now-start,progress=(highlighting?timing.progress(elapsed):1)*(order.length-1);
   const front=order[Math.round(progress)];
   const size=rect.width/columns/54;
   let live=0;
@@ -149,13 +149,14 @@ export function linkStones(board,group,columns,start=performance.now()){
    const r=node.getBoundingClientRect();
    const x=r.left+r.width/2-rect.left,y=r.top+r.height/2-rect.top;
    points.set(i,{idx:Number(node.dataset.index),x,y});
+   if(!highlighting)continue;
    const local=(elapsed-lag[j])/sizeTime;
    const amp=cl(local*2.14)*(.54+.46*sin(PI*cl(local)));
    glow(x,y+5*size,20*size,tint,amp*.39);
    glow(x,y,17*size,group.color===1?'#48dcff':core,(.38+.52*cl(1-Math.abs(progress-j)*2))*cl(1+(progress-j)*4));
   }
-  if(live<2){endLink();return false}
-  const focus=points.get(front);
+  if(live<2){endHighlight();return false}
+  const focus=highlighting?points.get(front):null;
   tip(focus?nodes.get(front):null);
   if(focus&&head?.classList.contains('link-tip')){
    glow(focus.x,focus.y,30*size,tint,.55);
@@ -174,12 +175,12 @@ export function linkStones(board,group,columns,start=performance.now()){
    const beam=g.createLinearGradient(0,-9,0,9);
    for(const [p,color] of [[0,tint+'00'],[.31,tint+'48'],[.425,tint+'cf'],[.465,core],[.535,core],[.575,tint+'cf'],[.69,tint+'48'],[1,tint+'00']])beam.addColorStop(p,color);
    g.fillStyle=beam;g.fillRect(0,-9,len*part/size,18);
-   if(part<1||beat===order.length-2)glow(len*part/size,0,22,core,cl((duration*1.12-elapsed)/(duration*.18)));
+   if(highlighting&&(part<1||beat===order.length-2))glow(len*part/size,0,22,core,cl((duration*1.12-elapsed)/(duration*.18)));
    g.restore();
   }
   return true;
  },true);
- return endLink;
+ return endHighlight;
 }
 export function fireItems(board,plan,interval,columns,rows){
  if(!plan.origins.length)return;
