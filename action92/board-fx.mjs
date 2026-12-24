@@ -29,18 +29,20 @@ const palettes=[
  ['#ff7748','#fff3b0'],['#158fff','#caffff'],['#53de63','#eaffb0'],
  ['#ffad21','#fffbc3'],['#ab56ff','#faeaff'],['#25dce8','#eaffff']
 ];
-// A single transparent surface shared by all simultaneous hits.
+// Each compositing mode shares one surface across simultaneous hits.
 const layers=new WeakMap();
-function paint(board,fn){
- let layer=layers.get(board);
+const lightLayers=new WeakMap();
+function paint(board,fn,light=false){
+ const pool=light?lightLayers:layers;
+ let layer=pool.get(board);
  if(layer?.canvas.isConnected){layer.jobs.push(fn);return}
  const canvas=document.createElement('canvas');
- canvas.className='board-fx';
+ canvas.className=light?'board-fx link-light':'board-fx';
  canvas.setAttribute('aria-hidden','true');
  board.append(canvas);
  const ctx=canvas.getContext('2d');
  layer={canvas,jobs:[fn]};
- layers.set(board,layer);
+ pool.set(board,layer);
  function frame(){
   if(!canvas.isConnected)return;
   const rect=board.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
@@ -52,43 +54,77 @@ function paint(board,fn){
   const now=performance.now();
   layer.jobs=layer.jobs.filter(job=>job(now,rect));
   if(layer.jobs.length)requestAnimationFrame(frame);
-  else{canvas.remove();layers.delete(board)}
+  else{canvas.remove();pool.delete(board)}
  }
  requestAnimationFrame(frame);
 }
 function tile(board,uid){return board.querySelector('.tile[data-uid="'+uid+'"]')}
+// Wait for the travel that was already underway when the match was claimed.
+// A second swipe may start a new match, but cannot extend this wait indefinitely.
+function travel(node){
+ const a=node.travel;
+ return a&&a.playState!=='finished'&&a.playState!=='idle'?a:null;
+}
+export function landing(board,groups){
+ const ids=new Set(groups.filter(group=>!group.item&&group.ids.length>1).flatMap(group=>group.ids));
+ if(!ids.size)return null;
+ const flights=[];
+ for(const node of board.querySelectorAll('.tile')){
+  if(ids.has(node.dataset.uid)&&travel(node))flights.push(node.travel);
+ }
+ return flights.length?Promise.allSettled(flights.map(a=>a.finished)):null;
+}
 export function linkStones(board,group,columns,ms){
- const {edges}=connectedShapeTrace(group.cells,columns);
+ const {edges,order}=connectedShapeTrace(group.cells,columns);
  if(!edges.length)return;
  const nodes=new Map(group.cells.map((i,j)=>[i,tile(board,group.ids[j])]));
  const [tint,core]=palettes[group.color]||palettes[3];
- const start=performance.now();
+ const start=performance.now(),duration=ms*418/520;
+ const spacing=ms*352/520/Math.max(1,order.length-1);
+ const sizeTime=Math.min(214,ms*.62);
+ for(const [j,i] of order.entries()){
+  const node=nodes.get(i);
+  if(!node||node.classList.contains('blast-source')||node.classList.contains('blast-target'))continue;
+  node.style.setProperty('--link-lag',j*spacing+'ms');
+  node.style.setProperty('--link-time',sizeTime+'ms');
+  node.style.setProperty('--link-tint',tint);
+  node.classList.add('link-lit');
+ }
  paint(board,(now,rect)=>{
-  const points=new Map(),progress=cl((now-start)/(ms*.8))*edges.length;
-  for(const [i,node] of nodes){
-   if(!node?.isConnected||node.classList.contains('clearing'))continue;
-   const r=node.querySelector('img').getBoundingClientRect();
-   points.set(i,{idx:Number(node.dataset.index),x:r.left+r.width/2-rect.left,y:r.top+r.height/2-rect.top});
-  }
-  if(points.size<2)return false;
+  const points=new Map(),elapsed=now-start,progress=cl(elapsed/duration)*edges.length;
   const size=rect.width/columns/54;
+  let live=0;
+  for(const [j,i] of order.entries()){
+   const node=nodes.get(i);
+   if(!node?.isConnected||node.classList.contains('clearing'))continue;
+   live++;
+   if(node.classList.contains('in-preview')||travel(node))continue;
+   const r=node.getBoundingClientRect();
+   const x=r.left+r.width/2-rect.left,y=r.top+r.height/2-rect.top;
+   points.set(i,{idx:Number(node.dataset.index),x,y});
+   const local=(elapsed-j*spacing)/sizeTime;
+   const amp=cl(local*2.14)*(.54+.46*sin(PI*cl(local)));
+   glow(x,y+5*size,20*size,tint,amp*.39);
+   glow(x,y,17*size,group.color===1?'#48dcff':core,(.38+.52*cl(1-Math.abs(progress-j)*2))*cl(1+(progress-j)*4));
+  }
+  if(live<2)return false;
   for(let k=0;k<edges.length&&k<progress;k++){
    const [i,j]=edges[k],a=points.get(i),b=points.get(j);
    if(!a||!b)continue;
    const row=Math.floor(a.idx/columns),col=a.idx%columns;
-   if(Math.abs(row-Math.floor(b.idx/columns))+Math.abs(col-b.idx%columns)!==1)continue;
-   const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
-   if(len>size*73||len<1)continue;
+   const dr=Math.floor(b.idx/columns)-row,dc=b.idx%columns-col;
+   if(Math.abs(dr)+Math.abs(dc)!==1)continue;
+   const len=Math.abs(dc?b.x-a.x:b.y-a.y);
    const part=cl(progress-k);
-   g.save();g.translate(a.x,a.y);g.rotate(Math.atan2(dy,dx));g.scale(size,size);
+   g.save();g.translate(a.x,a.y);g.rotate(Math.atan2(dr,dc));g.scale(size,size);
    const beam=g.createLinearGradient(0,-9,0,9);
-   for(const [p,color] of [[0,tint+'00'],[.33,tint+'90'],[.42,tint],[.45,core],[.55,core],[.58,tint],[.67,tint+'90'],[1,tint+'00']])beam.addColorStop(p,color);
+   for(const [p,color] of [[0,tint+'00'],[.31,tint+'48'],[.425,tint+'cf'],[.465,core],[.535,core],[.575,tint+'cf'],[.69,tint+'48'],[1,tint+'00']])beam.addColorStop(p,color);
    g.fillStyle=beam;g.fillRect(0,-9,len*part/size,18);
-   glow(0,0,16,tint,.46);glow(len*part/size,0,part<1?22:15,part<1?core:tint,part<1?.87:.48);
+   if(part<1||k===edges.length-1)glow(len*part/size,0,22,core,cl((ms*.904-elapsed)/(ms*.15)));
    g.restore();
   }
   return true;
- });
+ },true);
 }
 export function fireItems(board,plan,interval,columns,rows){
  if(!plan.origins.length)return;

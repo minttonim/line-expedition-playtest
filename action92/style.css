@@ -235,3 +235,18 @@
 @keyframes link-charge{0%{scale:1}65%{scale:1.21}100%{scale:1.12}}
 @keyframes blast-ready{0%{scale:1}100%{scale:1.09}}
 @keyframes item-windup{0%,8%{scale:1}76%,88%{scale:2.1}100%{scale:2.05}}
+
+/* Separate the glow behind a stone from the moving light on its face. */
+.board-fx.link-light,.tile.link-lit::before{mix-blend-mode:plus-lighter}
+.tile.link-lit:not(.clearing):not(.blast-source):not(.blast-target) img{
+ animation:stone-link-pulse var(--link-time) linear var(--link-lag) both;
+ filter:none;transition:none
+}
+.tile.link-lit:not(.clearing):not(.in-preview):not(.travelling)::before{
+ content:"";pointer-events:none;position:absolute;z-index:-1;left:50%;top:50%;
+ width:133%;aspect-ratio:1;transform:translate(-50%,-50%);
+ background:radial-gradient(circle,var(--link-tint) 0%,transparent 71%);
+ animation:stone-link-glow var(--link-time) linear var(--link-lag) both
+}
+@keyframes stone-link-pulse{0%{scale:1}23%{scale:1.07}48%{scale:1.18}75%{scale:1.155}100%{scale:1.097}}
+@keyframes stone-link-glow{0%{opacity:0}23%{opacity:.41}48%{opacity:.97}75%{opacity:.84}100%{opacity:.52}}
