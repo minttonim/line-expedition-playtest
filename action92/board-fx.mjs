@@ -75,7 +75,7 @@ export function landing(board,groups){
  return flights.length?Promise.allSettled(flights.map(a=>a.finished)):null;
 }
 // One beat per new stone. A closing edge lights with the stone that closes it.
-const LINK_TIME_SCALE=1.2;
+const LINK_TIME_SCALE=1.4;
 export const LINK_BEAT_MS=60*LINK_TIME_SCALE;
 const LEAD=2;
 export const FIRST_POP_MS=LEAD*LINK_BEAT_MS;
