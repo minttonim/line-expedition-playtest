@@ -98,6 +98,8 @@ export function linkTiming(recipe,count,skillMs){
  });
  return {duration,pulseMs,lag,progress:elapsed=>skillMs===undefined?easeOut(elapsed/duration):cl(elapsed/duration)};
 }
+// A stone can participate in a second match while the first is still glowing.
+const linksByStone=new WeakMap();
 export function linkStones(board,group,columns,skillMs){
  const {edges,order}=connectedShapeTrace(group.cells,columns);
  if(!edges.length)return;
@@ -105,16 +107,47 @@ export function linkStones(board,group,columns,skillMs){
  const [tint,core]=palettes[group.color]||palettes[3];
  const start=performance.now(),timing=linkTiming(group.recipe,order.length,skillMs);
  const {duration,lag,pulseMs:sizeTime}=timing;
+ const owner=Symbol('connection');
+ const lit=[];
+ let active=true,head=null;
+ function endLink(){
+  if(!active)return;
+  active=false;
+  for(const node of lit){
+   const owners=linksByStone.get(node);
+   owners.delete(owner);
+   if(!owners.size){
+    node.classList.remove('link-lit','link-tip');
+    linksByStone.delete(node);
+   }else node.classList.toggle('link-tip',[...owners.values()].some(Boolean));
+  }
+ }
+ function tip(next){
+  if(head===next)return;
+  for(const node of [head,next]){
+   const owners=linksByStone.get(node);
+   if(!owners?.has(owner))continue;
+   owners.set(owner,node===next);
+   node.classList.toggle('link-tip',[...owners.values()].some(Boolean));
+  }
+  head=next;
+ }
  for(const [j,i] of order.entries()){
   const node=nodes.get(i);
   if(!node||node.classList.contains('blast-source')||node.classList.contains('blast-target'))continue;
   node.style.setProperty('--link-lag',lag[j]+'ms');
   node.style.setProperty('--link-time',sizeTime+'ms');
   node.style.setProperty('--link-tint',tint);
+  if(!linksByStone.has(node))linksByStone.set(node,new Map());
+  linksByStone.get(node).set(owner,false);
+  lit.push(node);
   node.classList.add('link-lit');
  }
  paint(board,(now,rect)=>{
+  if(!active)return false;
   const points=new Map(),elapsed=now-start,progress=timing.progress(elapsed)*edges.length;
+  const edge=edges[Math.min(edges.length-1,Math.floor(progress))];
+  const front=edge[progress>=edges.length||progress%1>=.54?1:0];
   const size=rect.width/columns/54;
   let live=0;
   for(const [j,i] of order.entries()){
@@ -130,7 +163,13 @@ export function linkStones(board,group,columns,skillMs){
    glow(x,y+5*size,20*size,tint,amp*.39);
    glow(x,y,17*size,group.color===1?'#48dcff':core,(.38+.52*cl(1-Math.abs(progress-j)*2))*cl(1+(progress-j)*4));
   }
-  if(live<2)return false;
+  if(live<2){endLink();return false}
+  const focus=points.get(front);
+  tip(focus?nodes.get(front):null);
+  if(focus&&head?.classList.contains('link-tip')){
+   glow(focus.x,focus.y,30*size,tint,.55);
+   glow(focus.x,focus.y,13*size,core,.68);
+  }
   for(let k=0;k<edges.length&&k<progress;k++){
    const [i,j]=edges[k],a=points.get(i),b=points.get(j);
    if(!a||!b)continue;
@@ -148,6 +187,7 @@ export function linkStones(board,group,columns,skillMs){
   }
   return true;
  },true);
+ return endLink;
 }
 export function fireItems(board,plan,interval,columns,rows){
  if(!plan.origins.length)return;

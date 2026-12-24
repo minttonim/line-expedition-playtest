@@ -250,3 +250,10 @@
 }
 @keyframes stone-link-pulse{0%{scale:1}23%{scale:1.07}48%{scale:1.18}75%{scale:1.155}100%{scale:1.097}}
 @keyframes stone-link-glow{0%{opacity:0}23%{opacity:.41}48%{opacity:.97}75%{opacity:.84}100%{opacity:.52}}
+
+/* Focus follows the live tip, independently of the image's travel and pulse. */
+.tile.link-lit{transition:scale 55ms ease-out}
+.tile.link-lit.link-tip:not(.clearing):not(.travelling):not(.in-preview){scale:1.17;z-index:7}
+.tile.link-lit.link-tip:not(.clearing):not(.travelling):not(.in-preview)::before{animation:none;opacity:1}
+.tile.reserved.charging:not(.link-lit):not(.clearing):not(.blast-source):not(.blast-target) img{animation:none;scale:1.08;filter:brightness(.88)}
+.score-flight[data-stage="hold"]{color:#fff1b0}

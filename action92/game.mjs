@@ -1,7 +1,7 @@
 import {canFinishSettlement,readyAtTimeUp,canStartFinisher} from './settlement.mjs?v=action95';
 import {showExtraPuzzleVFX,showForge} from './extra-vfx.mjs?v=action92';
 import * as standardRoster from './roster.mjs?v=action89';
-import {blastPlan,timeBlasts,landing,linkStones,fireItems} from './board-fx.mjs?v=action106';
+import {blastPlan,timeBlasts,landing,linkStones,fireItems} from './board-fx.mjs?v=action107';
 import {connectedShapeTrace,burstSteps} from './shape-trace.mjs?v=action97';
 import {SHAPE_RECIPES,ALL_CLEAR_RECIPE} from './recipes.mjs?v=action89';
 import {createComboState,comboFraction,comboCount,beginComboProcessing,addComboHit,endComboProcessing} from './combo.mjs?v=action91';
@@ -86,7 +86,38 @@ function skillCutin(hero=1,leader=false,active=false){state.visualUntil=Math.max
 }
 game.append(el);const token=generation;delay(1250,token).then(()=>el.remove());}
 function puzzlePopup(text,kind='combo',recipe=''){const duration=kind==='fever-entry'?900:kind==='combo'||kind==='item'?650:1100;state.visualUntil=Math.max(state.visualUntil,clock()+duration);const board=$('#board'),game=$('#game'),body=kind==='fever-entry'||kind==='item'?$('.battle-scene'):kind==='combo'?game:board.parentElement;const el=document.createElement('div');el.className='puzzle-pop '+kind;el.textContent=text;const br=board.getBoundingClientRect(),pr=body.getBoundingClientRect();el.style.top=kind==='fever-entry'?'28%':kind==='item'?'12%':kind==='combo'?(br.top-pr.top-game.clientWidth*.095)+'px':(br.top-pr.top+br.height*(kind==='skill'?.16:.1))+'px';body.querySelectorAll('.puzzle-pop.'+kind).forEach(other=>other.remove());body.append(el);setTimeout(()=>el.remove(),duration);}
-function scoreFlight(damage,multiplier=1){const game=$('#game'),board=$('#board'),enemy=$('#enemy'),el=document.createElement('div'),gr=game.getBoundingClientRect(),br=board.getBoundingClientRect();el.className='attack-number score-flight';el.textContent=damage.toLocaleString();el.dataset.damage=damage;el.dataset.target='enemy';el.dataset.stage='launch';el.dataset.multiplier=multiplier;el.style.left='73%';el.style.top=(br.top-gr.top-game.clientWidth*.045)+'px';game.append(el);const from=el.getBoundingClientRect(),target=enemy.getBoundingClientRect(),dx=target.left+target.width*.5-(from.left+from.width*.5),dy=target.top+target.height*.35-(from.top+from.height*.5);el.animate([{transform:'translate(-50%,-50%) scale(.8)',opacity:0},{transform:'translate(-50%,-50%) scale(1)',opacity:1,offset:.12},{transform:'translate(-50%,calc(-50% - 3px)) scale(1)',opacity:1,offset:.19,easing:'cubic-bezier(.55,0,1,.5)'},{transform:`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.72)`,opacity:1}],{duration:420,easing:'linear',fill:'forwards'});return el;}
+// The same number stays above the board from the first pop to the last.
+function showHitScore(damage,multiplier){
+ const game=$('#game'),board=$('#board'),el=document.createElement('div');
+ el.className='attack-number score-flight';
+ el.textContent=damage.toLocaleString();
+ Object.assign(el.dataset,{damage,multiplier,target:'enemy',stage:'hold'});
+ el.style.left='73%';
+ el.style.top=(board.getBoundingClientRect().top-game.getBoundingClientRect().top-game.clientWidth*.052)+'px';
+ game.append(el);
+ // Fit simultaneous hits in the right half of the toolbar.
+ const waiting=$$('.score-flight[data-stage="hold"]');
+ if(waiting.length>1){
+  waiting.forEach((n,i)=>{
+   n.style.left=(51+47*(i+.5)/waiting.length)+'%';
+   n.style.fontSize=Math.min(6.5,66/waiting.length/n.textContent.length)+'cqw';
+  });
+ }
+ el.animate([{transform:'translate(-50%,-50%) scale(.65)'},{transform:'translate(-50%,-50%) scale(1.17)',offset:.55},{transform:'translate(-50%,-50%) scale(1)'}],{duration:125,easing:'ease-out'});
+ auditResolution({stage:'scoreShow',at:clock(),damage});
+ return el;
+}
+function sendHitScore(el){
+ const enemy=$('#enemy'),target=enemy.getBoundingClientRect();
+ el.dataset.stage='travel';
+ const from=el.getBoundingClientRect();
+ const dx=target.left+target.width*.5-(from.left+from.width*.5);
+ const dy=target.top+target.height*.35-(from.top+from.height*.5);
+ el.animate([
+  {transform:'translate(-50%,-50%) scale(1)'},
+  {transform:'translate(calc(-50% + '+dx+'px),calc(-50% + '+dy+'px)) scale(.72)'}
+ ],{duration:340,easing:'cubic-bezier(.55,0,1,.5)',fill:'forwards'});
+}
 function enemyScore(damage,feedback={}){
  for(const old of $$('.enemy-score'))old.remove();
  const scene=$('.battle-scene'),enemy=$('#enemy'),el=document.createElement('div');el.className='damage-float enemy-score';el.dataset.damage=damage;el.dataset.multiplier=feedback.multiplier||1;if(feedback.recipe){const label=document.createElement('small');label.className='impact-recipe';label.textContent=feedback.recipe;el.append(label);}if(feedback.multiplier>1){const formula=document.createElement('small');formula.className='impact-multiplier';formula.textContent='FEVER ×'+feedback.multiplier;el.append(formula);}const value=document.createElement('strong');value.textContent=damage.toLocaleString();el.append(value);$('#damageLayer').append(el);const sr=scene.getBoundingClientRect(),er=enemy.getBoundingClientRect(),r=el.getBoundingClientRect(),half=Math.min(sr.width*.46,r.width/2),x=Math.max(half+4,Math.min(sr.width-half-4,er.left-sr.left+er.width*.5)),y=Math.max(r.height/2+6,Math.min(sr.height-r.height/2-6,er.top-sr.top+er.height*.3));el.style.left=x+'px';el.style.top=y+'px';el.dataset.stage='impact';el.animate([{transform:'translate(-50%,-50%) scale(.55)',opacity:0},{transform:'translate(-50%,-50%) scale(1.14)',opacity:1,offset:.16},{transform:'translate(-50%,-50%) scale(1)',opacity:1,offset:.35},{transform:'translate(-50%,calc(-50% - 13px)) scale(1)',opacity:0}],{duration:720,easing:'ease-out',fill:'forwards'});setTimeout(()=>el.remove(),720);state.visualUntil=Math.max(state.visualUntil,clock()+720);return el;}
@@ -238,7 +269,7 @@ if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyP
   labFx.showEclipse($('#board'),plan.cells,stoneSrc(plan.from));
   state.visualUntil=Math.max(state.visualUntil,clock()+850);
  }else showPuzzleVFX(hero,'main',plan.shapeCells||plan.cells,plan.index??index);
- $('#statusText').textContent=SKILLS[hero].name+(plan.patternName?' · '+plan.patternName+' 조립!':plan.paired?' · 두 폭탄 연결!':plan.axis==='eclipse'?' · '+names[plan.from]+' '+plan.cells.length+'개 → 어둠':plan.kind==='createItems'?' · 폭탄 + 십자 제작!':' 발동!');for(const i of plan.shapeCells||plan.cells){const cell=$('#board [data-index="'+i+'"]'),cls=plan.kind==='reorder'?'skill-gathered':'skill-forged';cell?.classList.add(cls);if(plan.kind==='createItems')cell?.querySelector('img').animate([{transform:'scale(.3)',filter:'brightness(1.8)'},{transform:'scale(1.22)',filter:'brightness(1.3)',offset:.6},{transform:'scale(1)',filter:'brightness(1)'}],{duration,easing:'ease-out'});setTimeout(()=>cell?.classList.remove(cls),1300);}state.events.push({type:'puzzleSkill',hero,plan,before,after:state.board.slice()});auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice(),idsBefore:[...previous.keys()],idsAfter:state.ids.slice()});renderHUD();if(!await delay(duration,token))return;}else{const found=detectSkillClear(detectionBoard(),state.rules,plan.cells),cells=found.allCells.filter(i=>!state.pendingVisual.has(state.ids[i])),ids=cells.map(i=>state.ids[i]),colors=cells.map(i=>state.board[i]);openWave(found,1);state.wave.skillIds=new Set(ids);for(const item of found.items||[])if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;mark(cells,'reserved');mark(cells,'skill-pending');const blasts=blastPlan(found,state.ids,new Set(ids),state.rules.columns);anticipateItems(blasts,180);if(plan.axis==='wave')labFx.showWave($('#board'),plan.path);else if(plan.axis==='diagonal')labFx.showRadiance($('#board'),plan);else showPuzzleVFX(hero,'main',cells,index);if(found.allClear)linkStones($('#board'),{cells,ids,color:3},state.rules.columns,180);
+ $('#statusText').textContent=SKILLS[hero].name+(plan.patternName?' · '+plan.patternName+' 조립!':plan.paired?' · 두 폭탄 연결!':plan.axis==='eclipse'?' · '+names[plan.from]+' '+plan.cells.length+'개 → 어둠':plan.kind==='createItems'?' · 폭탄 + 십자 제작!':' 발동!');for(const i of plan.shapeCells||plan.cells){const cell=$('#board [data-index="'+i+'"]'),cls=plan.kind==='reorder'?'skill-gathered':'skill-forged';cell?.classList.add(cls);if(plan.kind==='createItems')cell?.querySelector('img').animate([{transform:'scale(.3)',filter:'brightness(1.8)'},{transform:'scale(1.22)',filter:'brightness(1.3)',offset:.6},{transform:'scale(1)',filter:'brightness(1)'}],{duration,easing:'ease-out'});setTimeout(()=>cell?.classList.remove(cls),1300);}state.events.push({type:'puzzleSkill',hero,plan,before,after:state.board.slice()});auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice(),idsBefore:[...previous.keys()],idsAfter:state.ids.slice()});renderHUD();if(!await delay(duration,token))return;}else{const found=detectSkillClear(detectionBoard(),state.rules,plan.cells),cells=found.allCells.filter(i=>!state.pendingVisual.has(state.ids[i])),ids=cells.map(i=>state.ids[i]),colors=cells.map(i=>state.board[i]);openWave(found,1);state.wave.skillIds=new Set(ids);for(const item of found.items||[])if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;mark(cells,'reserved');mark(cells,'skill-pending');const blasts=blastPlan(found,state.ids,new Set(ids),state.rules.columns);anticipateItems(blasts,180);if(plan.axis==='wave')labFx.showWave($('#board'),plan.path);else if(plan.axis==='diagonal')labFx.showRadiance($('#board'),plan);else showPuzzleVFX(hero,'main',cells,index);const endLink=found.allClear?linkStones($('#board'),{cells,ids,color:3},state.rules.columns,180):null;
  const columns=state.rules.columns;
  const ordered=cells.slice().sort((a,b)=>a-b);
  const paths=[];
@@ -262,12 +293,18 @@ if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyP
  if(!await delay(180,token))return;
  const interval=plan.axis==='wave'?80:diagonal?65:55;
  fireItems($('#board'),blasts,interval,columns,state.rules.rows);
- if(!await popSteps(timeBlasts(steps,blasts),interval,token,diagonal))return;
+ endLink?.();
+ const feverMultiplier=ids.length?addCombo(1):(battleElapsed()<state.feverUntil?state.rules.feverMultiplier:1);
+ const clearScore=found.allClear?scoreDetection(found,state.rules,1,feverMultiplier):null;
+ const damage=clearScore?.total??Math.round(ids.length*state.rules.matchPerTile*feverMultiplier);
+ state.score+=damage;
+ renderPuzzleMeter();
+ const hitScore=strike(damage,[hero],found.allClear,token,found.allClear?damage:0,true,{recipe:clearScore?.recipe||'',multiplier:feverMultiplier,baseScore:Math.round(damage/feverMultiplier)});
+ if(!await popSteps(timeBlasts(steps,blasts),interval,token,diagonal,hitScore))return;
  if(!await delay(150,token))return;const allRemoved=await dropWave(token,hero);
  if(!allRemoved)return;
  const removed=allRemoved.slice(0,ids.length);
- const feverMultiplier=removed.length?addCombo(1):(battleElapsed()<state.feverUntil?state.rules.feverMultiplier:1);renderPuzzleMeter();const clearScore=found.allClear?scoreDetection(found,state.rules,1,feverMultiplier):null;
- const damage=clearScore?.total??Math.round(removed.length*state.rules.matchPerTile*feverMultiplier);state.score+=damage;state.events.push({type:'puzzleSkill',hero,plan,before,cells:removed,removedIds:ids,after:state.board.slice(),damage});auditResolution({stage:'puzzleSkill',hero,plan,before,cells:removed,removedIds:ids,after:state.board.slice(),damage});launchAttack(damage,[hero],found.allClear,token,found.allClear?damage:0,true,{recipe:clearScore?.recipe||'',multiplier:feverMultiplier,baseScore:Math.round(damage/feverMultiplier)});}if(!state.finished){if(state.rules.mode==='free')scheduleFreeResolve(token);else resolve(token);}}finally{if(token===generation){state.casting[hero]=false;endComboProcessing(state.comboState,clock());renderHUD();renderTools();}}}
+ state.events.push({type:'puzzleSkill',hero,plan,before,cells:removed,removedIds:ids,after:state.board.slice(),damage});auditResolution({stage:'puzzleSkill',hero,plan,before,cells:removed,removedIds:ids,after:state.board.slice(),damage});}if(!state.finished){if(state.rules.mode==='free')scheduleFreeResolve(token);else resolve(token);}}finally{if(token===generation){state.casting[hero]=false;endComboProcessing(state.comboState,clock());renderHUD();renderTools();}}}
 function showPuzzleVFX(hero,phase,cells,index){state.visualUntil=Math.max(state.visualUntil,clock()+1500);const identity=party[hero];if(identity>=3||identity===2&&phase==='main'){showExtraPuzzleVFX(identity,phase,cells,index);return;}if(identity===0&&phase==='main'){for(const i of cells)if(state.board[i]===0){showPuzzleVFX(hero,'prep',[i],i);const tile=$('#board [data-index="'+i+'"]');tile?.animate([{filter:'brightness(1)'},{filter:'brightness(2)',offset:.45},{filter:'brightness(1)'}],{duration:650});}return;}const board=$('#board'),body=board.parentElement,br=board.getBoundingClientRect(),pr=body.getBoundingClientRect(),layer=document.createElement('div');layer.className='puzzle-vfx-layer';Object.assign(layer.style,{left:br.left-pr.left+'px',top:br.top-pr.top+'px',width:br.width+'px',height:br.height+'px'});const art=document.createElement('img');art.src='assets/fx-'+phase+'-'+identity+'-v2.png';art.className='puzzle-vfx-art '+phase+'-vfx-'+identity;const row=Math.floor(index/6),col=index%6;if(phase==='prep'&&identity!==2){const rect=board.querySelector('[data-index="'+index+'"]').getBoundingClientRect();Object.assign(art.style,{left:rect.left-br.left-rect.width*.3+'px',top:rect.top-br.top-rect.height*.3+'px',width:rect.width*1.6+'px',height:rect.height*1.6+'px'});}else if(identity===0||phase==='prep'){Object.assign(art.style,{left:'-20%',top:(row/7*100-5)+'%',width:'140%',height:'27%'});}else{Object.assign(art.style,{left:(col/6*100-7)+'%',top:'0',width:'32%',height:'100%'});}layer.append(art);body.append(layer);setTimeout(()=>layer.remove(),1500);}
 function renderInputMode(){
  const prep=state.phase==='prep';
@@ -284,13 +321,10 @@ async function commitMove(action){if(state.locked||state.paused||state.finished)
 async function delay(ms,token){const end=clock()+ms;while(clock()<end||state.paused){if(token!==generation||state.finished)return false;await new Promise(r=>setTimeout(r,20));}return token===generation&&!state.finished;}
 function mark(cells,className){
 for(const i of cells){const el=$(`#board [data-index="${i}"]`);el?.classList.add(className);if(el){if(className==='reserved')el.classList.remove('swelling');const classes=state.pendingVisual.get(el.dataset.uid)||new Set();classes.add(className);state.pendingVisual.set(el.dataset.uid,classes);}}}
-async function attack(damage,colors,isLine,token,lineDamage=0,skill=false,feedback={}){
- if(!damage)return true;
- // Only stagger overlapping score flights. Input, scoring and previews keep running.
- const now=clock(),launchAt=Math.max(now,state.nextFlightAt||0);
- state.nextFlightAt=launchAt+200;
- if(launchAt>now&&!await delay(launchAt-now,token))return false;
- const source=scoreFlight(damage,feedback.multiplier||1);auditResolution({stage:'attackStart',at:clock(),damage,flightMs:420});try{if(!await delay(80,token))return false;source.dataset.stage='travel';for(const color of new Set(colors)){const assigned=skill?color:party.indexOf(color),hero=assigned>=0?assigned:state.rules.leaderHero;$('#hero'+hero).classList.remove('attacking');void $('#hero'+hero).offsetWidth;$('#hero'+hero).classList.add('attacking');projectile($('.battle-scene'),$('#hero'+hero),$('#enemy'),skill?HEROES[party[hero]].color:color,isLine);}if(!await delay(340,token))return false;source.remove();if(remaining()<=0&&!state.settling)beginSettlement();auditResolution({stage:'attackImpact',at:clock(),damage});const actual=Math.min(state.hp,damage);state.hp=Math.max(0,state.hp-damage);state.totalDamage+=actual;if(skill)state.skillDamage+=actual;state.lineDamage+=Math.round(actual*lineDamage/damage);enemyScore(damage,feedback);$('#enemy').classList.remove('hit');void $('#enemy').offsetWidth;$('#enemy').classList.add('hit');$('.battle-scene').animate([{transform:'translate(0,0)'},{transform:'translate(-7px,4px)'},{transform:'translate(6px,-3px)'},{transform:'translate(-3px,2px)'},{transform:'translate(0,0)'}],{duration:280});tone('line');renderHUD();if(state.hp<=0&&!state.settling)finish(true);return true;}finally{source.remove();}}
+async function attack(source,damage,colors,isLine,token,lineDamage,skill,feedback){
+ sendHitScore(source);
+ auditResolution({stage:'attackStart',at:clock(),damage,flightMs:340});
+ try{for(const color of new Set(colors)){const assigned=skill?color:party.indexOf(color),hero=assigned>=0?assigned:state.rules.leaderHero;$('#hero'+hero).classList.remove('attacking');void $('#hero'+hero).offsetWidth;$('#hero'+hero).classList.add('attacking');projectile($('.battle-scene'),$('#hero'+hero),$('#enemy'),skill?HEROES[party[hero]].color:color,isLine);}if(!await delay(340,token))return false;source.remove();if(remaining()<=0&&!state.settling)beginSettlement();auditResolution({stage:'attackImpact',at:clock(),damage});const actual=Math.min(state.hp,damage);state.hp=Math.max(0,state.hp-damage);state.totalDamage+=actual;if(skill)state.skillDamage+=actual;state.lineDamage+=Math.round(actual*lineDamage/damage);enemyScore(damage,feedback);$('#enemy').classList.remove('hit');void $('#enemy').offsetWidth;$('#enemy').classList.add('hit');$('.battle-scene').animate([{transform:'translate(0,0)'},{transform:'translate(-7px,4px)'},{transform:'translate(6px,-3px)'},{transform:'translate(-3px,2px)'},{transform:'translate(0,0)'}],{duration:280});tone('line');renderHUD();if(state.hp<=0&&!state.settling)finish(true);return true;}finally{source.remove();}}
 function launchAttack(...args){const token=generation;state.pendingAttacks++;attack(...args).catch(error=>console.error('Attack animation failed',error)).finally(()=>{if(token===generation){state.pendingAttacks--;tryFinishSettlement();}});}
 function anticipateItems(plan,previewMs){
  for(const uid of plan.timing.keys())mark([state.ids.indexOf(uid)],'blast-target');
@@ -305,7 +339,7 @@ function anticipateItems(plan,previewMs){
 function clearGroups(found){if(found.allClear)return[{color:3,cells:found.allCells,axis:'connected',item:false,allClear:true,recipe:ALL_CLEAR_RECIPE}];const normal=found.allCells.filter(i=>!(found.itemCells||[]).includes(i)),left=new Set(normal),groups=[];while(left.size){const seed=left.values().next().value,cells=[seed],color=state.board[seed];left.delete(seed);for(let k=0;k<cells.length;k++)for(const j of [...left])if(state.board[j]===color&&adjacent(cells[k],j,state.rules.columns)){left.delete(j);cells.push(j);}const recipe=found.groups?.find(g=>g.cells.some(i=>cells.includes(i))&&g.multiplier>1);groups.push({color,cells,axis:'connected',item:false,recipe:recipe?{name:recipe.name,multiplier:recipe.multiplier}:null});}const extra=found.allCells.filter(i=>(found.itemCells||[]).includes(i));if(extra.length)groups.push({cells:extra,item:true});return groups;}
 async function previewClearWave(groups,token,previewMs){
  for(const group of groups){
-  if(!group.item)linkStones($('#board'),group,state.rules.columns);
+  if(!group.item)group.endLink=linkStones($('#board'),group,state.rules.columns);
   mark(group.ids.map(uid=>state.ids.indexOf(uid)).filter(i=>i>=0),'charging');
  }
  auditResolution({stage:'clearPreview',at:clock(),groups:groups.length,previewMs});
@@ -316,7 +350,23 @@ async function previewClearWave(groups,token,previewMs){
 }
 // One clock per match. Resolve by identity on every beat so live shifts
 // still move unbroken stones and overlapping matches never pop one twice.
-async function popSteps(steps,interval,token,withSound){
+// Each resolution owns its own score and line effects, including matches added mid-swipe.
+function strike(damage,colors,isLine,token,lineDamage,skill,feedback){
+ let source;
+ return {
+  show(){if(damage>0&&!source)source=showHitScore(damage,feedback.multiplier||1)},
+  fire(){
+   if(!damage)return;
+   this.show();
+   launchAttack(source,damage,colors,isLine,token,lineDamage,skill,feedback);
+  },
+  cancel(){source?.remove()}
+ };
+}
+async function popSteps(steps,interval,token,withSound,hitScore){
+ const used=steps.flatMap(step=>step).filter(({uid})=>!state.wave.broken.has(uid));
+ const last=used.at(-1)?.uid;
+ if(!used.length){hitScore.fire();return true}
  const wave=state.wave,board=$('#board');
  for(const step of steps){
   const hit=[],normal=[];
@@ -329,12 +379,17 @@ async function popSteps(steps,interval,token,withSound){
   if(hit.length)burst(board,hit,state.board,true);
   if(normal.length)burst(board,normal,state.board,false);
   mark([...hit,...normal],'clearing');
-  if(withSound&&(hit.length||normal.length))tone('match');
-  if(!await delay(interval,token))return false;
+  if(hit.length||normal.length){
+   hitScore.show();
+   if(step.some(({uid})=>uid===last))hitScore.fire();
+   if(withSound)tone('match');
+  }
+  if(!await delay(interval,token)){hitScore.cancel();return false}
  }
  return true;
 }
-async function clearTogether(groups,owner,token,blasts){
+async function clearTogether(groups,owner,token,blasts,hitScore){
+ for(const group of groups)group.endLink?.();
  const paths=[];
  for(const group of groups){
   let ids=group.ids.filter(uid=>owner.has(uid));
@@ -346,7 +401,7 @@ async function clearTogether(groups,owner,token,blasts){
   }
   paths.push({...group,ids});
  }
- if(!paths.length)return true;
+ if(!paths.length){hitScore.fire();return true}
  const main=paths.find(g=>g.recipe)||paths[0];
  const count=paths.filter(g=>!g.item).length;
  const label=main.recipe?main.recipe.name+' ×'+main.recipe.multiplier:names[main.color];
@@ -355,7 +410,7 @@ async function clearTogether(groups,owner,token,blasts){
  const steps=burstSteps(paths,state.rules.columns);
  const interval=main.recipe?70:60;
  fireItems($('#board'),blasts,interval,state.rules.columns,state.rules.rows);
- return popSteps(timeBlasts(steps,blasts),interval,token,true);
+ return popSteps(timeBlasts(steps,blasts),interval,token,true,hitScore);
 }
 
 function showTriggeredPairs(found){
@@ -403,8 +458,8 @@ async function playMatch(found,chain,token,owned=found.allCells){
  }
  anticipateItems(blasts,previewMs);
  if(!await previewClearWave(groups,token,previewMs))return;
- if(!await clearTogether(groups,owner,token,blasts))return;
- launchAttack(score.total,[...new Set([...found.lines,...found.small].map(group=>group.color))],found.lineCells.length>0,token,score.lineDamage,false,{recipe:score.recipe,multiplier:feverMultiplier,baseScore:baseScore.total});
+ const hitScore=strike(score.total,[...new Set([...found.lines,...found.small].map(group=>group.color))],found.lineCells.length>0,token,score.lineDamage,false,{recipe:score.recipe,multiplier:feverMultiplier,baseScore:baseScore.total});
+ if(!await clearTogether(groups,owner,token,blasts,hitScore))return;
  await delay(130,token);
 }
 // More matches can start during an earlier preview or the sequential pops.
@@ -550,7 +605,7 @@ function tryFinishSettlement(){
  auditResolution({stage:'settlementComplete',at:clock(),score:state.score,damage:state.totalDamage,hp:state.hp});
  finish(state.hp<=0);
 }
-function finish(win){if(state.finished)return;if(state.settling)endComboProcessing(state.comboState,clock());const token=generation,outcome=win==='draw'?'draw':win?'win':'lose',result=record(outcome==='win',outcome==='draw'?'draw':'complete');if(result){result.outcome=outcome;saveHistory();}state.finished=true;$('#board .board-fx').forEach(el=>el.remove());hideSwap();$('#comboGauge').hidden=true;$('#game').classList.remove('settling');state.locked=true;selected=null;clearTimeout(freeResolveTimer);$('#game').querySelector('.phase-countdown')?.remove();$('#game').classList.remove('fever-active');$('#board').classList.add('locked');$('#battleBanner').textContent='';$('#screenOverlay').hidden=true;renderTools();if(outcome==='win')tone('win');actionAnnouncement($('.battle-scene'),outcome.toUpperCase()+'!');setTimeout(()=>{if(token===generation&&state.finished)showResult(result||history.find(x=>x.id===state.recordId));},1550);}
+function finish(win){if(state.finished)return;if(state.settling)endComboProcessing(state.comboState,clock());const token=generation,outcome=win==='draw'?'draw':win?'win':'lose',result=record(outcome==='win',outcome==='draw'?'draw':'complete');if(result){result.outcome=outcome;saveHistory();}state.finished=true;$$('.attack-number,#board .board-fx').forEach(el=>el.remove());hideSwap();$('#comboGauge').hidden=true;$('#game').classList.remove('settling');state.locked=true;selected=null;clearTimeout(freeResolveTimer);$('#game').querySelector('.phase-countdown')?.remove();$('#game').classList.remove('fever-active');$('#board').classList.add('locked');$('#battleBanner').textContent='';$('#screenOverlay').hidden=true;renderTools();if(outcome==='win')tone('win');actionAnnouncement($('.battle-scene'),outcome.toUpperCase()+'!');setTimeout(()=>{if(token===generation&&state.finished)showResult(result||history.find(x=>x.id===state.recordId));},1550);}
 function showResult(result){$('#screenOverlay').hidden=false;const stars='★'.repeat(result.stars)+'☆'.repeat(3-result.stars);$('#overlayContent').innerHTML=`<p class="eyebrow">${modeNames[result.mode]} · 판 ${result.seed}</p><h2>${result.outcome==='draw'?'무승부':result.win?'수호자를 쓰러뜨렸어요':'이번 도전의 기록'}</h2><p>${result.prepEnabled?`준비 ${result.prepUsed.toFixed(1)}초 후 전투`:'준비 없이 바로 전투'} · 성장 보정 없이 같은 조건</p><div class="result-stars">${stars}</div><div class="result-grid"><div class="result-score"><small>총 점수</small><b>${(result.score??result.totalDamage).toLocaleString()}</b>${result.autoUses||result.afterTimeScore?'<span class="last-summary">종료 후 +'+result.afterTimeScore.toLocaleString()+' · 스킬 자동 발동 '+result.autoUses+'회'+(result.finalClear?' · 올 클리어 ×6':'')+'</span>':''}</div><div><small>${result.win?'클리어 시간':'플레이 시간'}</small><b>${result.elapsed.toFixed(1)}초</b></div><div><small>긴 라인 / 최대 콤보</small><b>${result.lines} / ${result.maxCombo??result.maxChain}</b></div><div><small>라인 피해 비율</small><b>${Math.round(result.lineShare*100)}%</b></div></div><div class="result-feedback"><label>한 판 더 하고 싶은 느낌이었나요?</label><div class="feeling-buttons"><button data-feeling="again">또 하고 싶어요</button><button data-feeling="uncertain">잘 모르겠어요</button><button data-feeling="no">아쉬워요</button></div></div><button class="primary-btn" id="sameRunBtn">같은 판 다시 해보기 ↻</button><button class="secondary-btn" id="nextRunBtn">다른 판으로 플레이</button><button class="text-btn" id="reviewSettingsBtn">실험 조건 바꾸기</button>`;$('#sameRunBtn').onclick=()=>startNew();$('#nextRunBtn').onclick=()=>startNew(true);$('#reviewSettingsBtn').onclick=()=>{toast('아래 또는 오른쪽의 실험 조건을 바꿔 다시 시작해 주세요.');$('.lab-panel').scrollIntoView({behavior:'smooth',block:'start'});};$$('[data-feeling]').forEach(b=>b.onclick=()=>{const h=history.find(x=>x.id===result.id);if(h){h.feedback=b.dataset.feeling;saveHistory();}$$('[data-feeling]').forEach(x=>x.classList.toggle('active',x===b));});}
 function pause(reason='manual'){if(state.finished||state.paused)return;beginComboProcessing(state.comboState,clock());tickSkills();state.pauseRemaining=remaining();state.pauseAt=clock();state.paused=true;if(state.settling)state.settlementPauseAt=clock();state.pauses++;$('#pauseBtn').textContent='▶';$('#screenOverlay').hidden=false;$('#overlayContent').innerHTML=`<p class="eyebrow">PAUSED</p><h2>잠시 쉬어가요</h2><p>${reason==='hidden'?'화면을 벗어나 자동으로 멈췄어요.':'준비와 전투 타이머를 멈췄어요.'}<br>남은 시간 ${state.pauseRemaining.toFixed(1)}초</p><button class="primary-btn" id="resumeBtn">계속하기 ▶</button><button class="secondary-btn" id="pauseRestartBtn">현재 설정으로 다시 시작</button>`;$('#resumeBtn').onclick=resume;$('#pauseRestartBtn').onclick=()=>startNew();renderBoard();}
 function resume(){if(!state.paused)return;if(state.settlementPauseAt){state.settlementStartedAt+=clock()-state.settlementPauseAt;state.settlementPauseAt=0;}const pausedFor=clock()-state.pauseAt;
@@ -631,4 +686,4 @@ updateLeaderOptions();startNew();renderHistory();
 
 
 
-document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 106':'액션 106')+'</span>');
+document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 107':'액션 107')+'</span>');
