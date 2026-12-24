@@ -1,7 +1,7 @@
 import {canFinishSettlement,readyAtTimeUp,canStartFinisher} from './settlement.mjs?v=action95';
 import {showExtraPuzzleVFX,showForge} from './extra-vfx.mjs?v=action92';
 import * as standardRoster from './roster.mjs?v=action89';
-import {blastPlan,timeBlasts,landing,linkStones,fireItems} from './board-fx.mjs?v=action105';
+import {blastPlan,timeBlasts,landing,linkStones,fireItems} from './board-fx.mjs?v=action106';
 import {connectedShapeTrace,burstSteps} from './shape-trace.mjs?v=action97';
 import {SHAPE_RECIPES,ALL_CLEAR_RECIPE} from './recipes.mjs?v=action89';
 import {createComboState,comboFraction,comboCount,beginComboProcessing,addComboHit,endComboProcessing} from './combo.mjs?v=action91';
@@ -14,7 +14,7 @@ const {HEROES,EXTRA_PREP_SKILLS,EXTRA_SKILLS,chargePartyForCells,planExtraSkill,
 const {PREP_SKILLS:BASE_PREP,SKILLS:BASE_SKILLS,SKILL_CHARGE,chargeOverTime,skillAvailability,applyPuzzlePlan,planTargetSkill:basePlanTarget,randomSkillTarget:baseRandomTarget}=skills;
 const sample=new URLSearchParams(location.search).get('sample');
 const finalDemo=sample==='last';
-const fxDemo=new Map([['line',[11499,20,'직선 연결']],['bomb',[108,22,'폭탄']],['cross',[26,22,'십자 폭발']]]).get(sample);
+const fxDemo=new Map([['mixed',[1055,21,'3개와 4개 동시 연결']],['line',[11499,20,'직선 연결']],['bomb',[108,22,'폭탄']],['cross',[26,22,'십자 폭발']]]).get(sample);
 const historyKey=fxDemo?'fx104-'+sample:sample==='lines'?'line-burst-demo-'+(lab?'lab':'base'):finalDemo?'line-last-skill-demo-'+(lab?'lab':'base'):lab?'skill-lab-history-v1':'line-lab-history-v1';
 
 import {DEFAULT_RULES,seededRandom,newBoard,adjacent,swap,shift,detect,detectPrepared,openMatchWindow,detectSkillMatch,detectSkillClear,collapse,scoreDetection,rating} from './rules.mjs?v=action98';
@@ -305,7 +305,7 @@ function anticipateItems(plan,previewMs){
 function clearGroups(found){if(found.allClear)return[{color:3,cells:found.allCells,axis:'connected',item:false,allClear:true,recipe:ALL_CLEAR_RECIPE}];const normal=found.allCells.filter(i=>!(found.itemCells||[]).includes(i)),left=new Set(normal),groups=[];while(left.size){const seed=left.values().next().value,cells=[seed],color=state.board[seed];left.delete(seed);for(let k=0;k<cells.length;k++)for(const j of [...left])if(state.board[j]===color&&adjacent(cells[k],j,state.rules.columns)){left.delete(j);cells.push(j);}const recipe=found.groups?.find(g=>g.cells.some(i=>cells.includes(i))&&g.multiplier>1);groups.push({color,cells,axis:'connected',item:false,recipe:recipe?{name:recipe.name,multiplier:recipe.multiplier}:null});}const extra=found.allCells.filter(i=>(found.itemCells||[]).includes(i));if(extra.length)groups.push({cells:extra,item:true});return groups;}
 async function previewClearWave(groups,token,previewMs){
  for(const group of groups){
-  if(!group.item)linkStones($('#board'),group,state.rules.columns,previewMs);
+  if(!group.item)linkStones($('#board'),group,state.rules.columns);
   mark(group.ids.map(uid=>state.ids.indexOf(uid)).filter(i=>i>=0),'charging');
  }
  auditResolution({stage:'clearPreview',at:clock(),groups:groups.length,previewMs});
@@ -631,4 +631,4 @@ updateLeaderOptions();startNew();renderHistory();
 
 
 
-document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 105':'액션 105')+'</span>');
+document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 106':'액션 106')+'</span>');

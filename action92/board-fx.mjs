@@ -74,24 +74,47 @@ export function landing(board,groups){
  }
  return flights.length?Promise.allSettled(flights.map(a=>a.finished)):null;
 }
-export function linkStones(board,group,columns,ms){
+// Match the original CSS ease-out (0, 0, .58, 1) for beam travel.
+// Use the inverse curve for the individual stone pulses.
+function easeOut(value,inverse=false){
+ if(value<=0||value>=1)return cl(value);
+ let lo=0,hi=1;
+ for(let step=0;step<14;step++){
+  const u=(lo+hi)/2;
+  const x=u*u*(1.74-.74*u),y=u*u*(3-2*u);
+  if((inverse?y:x)<value)lo=u;
+  else hi=u;
+ }
+ const u=(lo+hi)/2;
+ return inverse?u*u*(1.74-.74*u):u*u*(3-2*u);
+}
+export function linkTiming(recipe,count,skillMs){
+ // Only the first destruction beat is shared by simultaneous matches.
+ const duration=skillMs===undefined?(recipe?470:120):skillMs*418/520;
+ const pulseMs=Math.min(214,(skillMs??(recipe?520:140))*.62);
+ const lag=Array.from({length:count},(_,j)=>{
+  const fraction=j/Math.max(1,count-1);
+  return duration*(352/418)*(skillMs===undefined?easeOut(fraction,true):fraction);
+ });
+ return {duration,pulseMs,lag,progress:elapsed=>skillMs===undefined?easeOut(elapsed/duration):cl(elapsed/duration)};
+}
+export function linkStones(board,group,columns,skillMs){
  const {edges,order}=connectedShapeTrace(group.cells,columns);
  if(!edges.length)return;
  const nodes=new Map(group.cells.map((i,j)=>[i,tile(board,group.ids[j])]));
  const [tint,core]=palettes[group.color]||palettes[3];
- const start=performance.now(),duration=ms*418/520;
- const spacing=ms*352/520/Math.max(1,order.length-1);
- const sizeTime=Math.min(214,ms*.62);
+ const start=performance.now(),timing=linkTiming(group.recipe,order.length,skillMs);
+ const {duration,lag,pulseMs:sizeTime}=timing;
  for(const [j,i] of order.entries()){
   const node=nodes.get(i);
   if(!node||node.classList.contains('blast-source')||node.classList.contains('blast-target'))continue;
-  node.style.setProperty('--link-lag',j*spacing+'ms');
+  node.style.setProperty('--link-lag',lag[j]+'ms');
   node.style.setProperty('--link-time',sizeTime+'ms');
   node.style.setProperty('--link-tint',tint);
   node.classList.add('link-lit');
  }
  paint(board,(now,rect)=>{
-  const points=new Map(),elapsed=now-start,progress=cl(elapsed/duration)*edges.length;
+  const points=new Map(),elapsed=now-start,progress=timing.progress(elapsed)*edges.length;
   const size=rect.width/columns/54;
   let live=0;
   for(const [j,i] of order.entries()){
@@ -102,7 +125,7 @@ export function linkStones(board,group,columns,ms){
    const r=node.getBoundingClientRect();
    const x=r.left+r.width/2-rect.left,y=r.top+r.height/2-rect.top;
    points.set(i,{idx:Number(node.dataset.index),x,y});
-   const local=(elapsed-j*spacing)/sizeTime;
+   const local=(elapsed-lag[j])/sizeTime;
    const amp=cl(local*2.14)*(.54+.46*sin(PI*cl(local)));
    glow(x,y+5*size,20*size,tint,amp*.39);
    glow(x,y,17*size,group.color===1?'#48dcff':core,(.38+.52*cl(1-Math.abs(progress-j)*2))*cl(1+(progress-j)*4));
@@ -120,7 +143,7 @@ export function linkStones(board,group,columns,ms){
    const beam=g.createLinearGradient(0,-9,0,9);
    for(const [p,color] of [[0,tint+'00'],[.31,tint+'48'],[.425,tint+'cf'],[.465,core],[.535,core],[.575,tint+'cf'],[.69,tint+'48'],[1,tint+'00']])beam.addColorStop(p,color);
    g.fillStyle=beam;g.fillRect(0,-9,len*part/size,18);
-   if(part<1||k===edges.length-1)glow(len*part/size,0,22,core,cl((ms*.904-elapsed)/(ms*.15)));
+   if(part<1||k===edges.length-1)glow(len*part/size,0,22,core,cl((duration*1.12-elapsed)/(duration*.18)));
    g.restore();
   }
   return true;

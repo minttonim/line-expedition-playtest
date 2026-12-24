@@ -1,1 +1,1 @@
-import '../game.mjs?v=action105';
+import '../game.mjs?v=action106';
