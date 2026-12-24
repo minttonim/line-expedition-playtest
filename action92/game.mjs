@@ -15,9 +15,8 @@ const sample=new URLSearchParams(location.search).get('sample');
 const finalDemo=sample==='last';
 const historyKey=sample==='lines'?'line-burst-demo-'+(lab?'lab':'base'):finalDemo?'line-last-skill-demo-'+(lab?'lab':'base'):lab?'skill-lab-history-v1':'line-lab-history-v1';
 
-function stoneSrc(color){return 'assets/stone-'+color+(color>=6?'-v2':color===4?'-unified-v4':'-unified-v1')+'.png';}
 import {DEFAULT_RULES,seededRandom,newBoard,adjacent,swap,shift,detect,detectPrepared,openMatchWindow,detectSkillMatch,detectSkillClear,collapse,scoreDetection,rating} from './rules.mjs?v=action98';
-import {captureStones,animateStones,connectLines,burst,projectile,phaseAnnouncement,actionAnnouncement,countdown,motionTime} from './effects.mjs?v=action94';
+import {stoneSrc,captureStones,animateStones,connectLines,burst,projectile,phaseAnnouncement,actionAnnouncement,countdown,motionTime} from './effects.mjs?v=action103';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const names=['불','물','풀','빛','어둠','서리','폭탄','십자 폭발','시간 보너스'],modeNames={adjacent:'인접 교환',free:'자유 교환',shift:'행·열 밀기'},modeDescriptions={adjacent:'가까운 두 블록의 위치를 바꿔 작은 해법을 찾습니다.',free:'멀리 떨어진 두 블록도 바꿔 긴 라인을 설계합니다.',shift:'전투에서는 가로줄이나 세로줄을 한 칸씩 밀어요. 끝의 돌은 반대편으로 돌아와요.'},hints={adjacent:'이웃한 두 돌을 탭하거나 드래그',free:'자유 교환 · 마지막 이동 1초 후 발동',shift:'행·열 밀기 · 상하좌우로 한 줄씩 이동'};
 let freeResolveTimer=null;let lastCountdown=null;let generation=0,state,selected=null,pointer=null,toastTimeout,sound=false,audioContext;
@@ -601,4 +600,4 @@ updateLeaderOptions();startNew();renderHistory();
 
 
 
-document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 102':'액션 102')+'</span>');
+document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 103':'액션 103')+'</span>');
