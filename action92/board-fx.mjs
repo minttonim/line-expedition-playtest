@@ -75,9 +75,8 @@ export function landing(board,groups){
  return flights.length?Promise.allSettled(flights.map(a=>a.finished)):null;
 }
 // One beat per new stone. A closing edge lights with the stone that closes it.
-// Opt-in slow playback for examining the link and trailing pops.
-export const LINK_SPEED=new URLSearchParams(globalThis.location?.search).get('speed')==='12' ? 0.12 : 1;
-export const LINK_BEAT_MS=60/LINK_SPEED;
+const LINK_TIME_SCALE=1.2;
+export const LINK_BEAT_MS=60*LINK_TIME_SCALE;
 const LEAD=2;
 export const FIRST_POP_MS=LEAD*LINK_BEAT_MS;
 // One timeline per match. Interpolate only up to the next actual burst so
@@ -92,8 +91,8 @@ export function linkPhase(count,clock,now){
 }
 export function linkTiming(count){
  const duration=Math.max(0,count-1)*LINK_BEAT_MS;
- return {duration,previewMs:FIRST_POP_MS,pulseMs:100/LINK_SPEED,
-  lag:Array.from({length:count},(_,j)=>Math.max(0,j*LINK_BEAT_MS-40/LINK_SPEED)),
+ return {duration,previewMs:FIRST_POP_MS,pulseMs:100*LINK_TIME_SCALE,
+  lag:Array.from({length:count},(_,j)=>Math.max(0,j*LINK_BEAT_MS-40*LINK_TIME_SCALE)),
   progress:elapsed=>cl(elapsed/Math.max(1,duration))};
 }
 // The first burst is shared even when the lines have different lengths.

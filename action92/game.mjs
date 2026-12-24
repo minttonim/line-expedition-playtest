@@ -1,7 +1,7 @@
 import {canFinishSettlement,readyAtTimeUp,canStartFinisher} from './settlement.mjs?v=action95';
 import {showExtraPuzzleVFX,showForge} from './extra-vfx.mjs?v=action92';
 import * as standardRoster from './roster.mjs?v=action89';
-import {blastPlan,timeBlasts,landing,linkStones,fireItems,FIRST_POP_MS,LINK_BEAT_MS,LINK_SPEED} from './board-fx.mjs?v=action113';
+import {blastPlan,timeBlasts,landing,linkStones,fireItems,FIRST_POP_MS,LINK_BEAT_MS} from './board-fx.mjs?v=action114';
 import {connectedShapeTrace,burstSteps} from './shape-trace.mjs?v=action97';
 import {SHAPE_RECIPES,ALL_CLEAR_RECIPE} from './recipes.mjs?v=action89';
 import {createComboState,comboFraction,comboCount,beginComboProcessing,addComboHit,endComboProcessing} from './combo.mjs?v=action91';
@@ -290,7 +290,7 @@ if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyP
  const steps=burstSteps(paths,columns);
  const diagonal=plan.axis==='diagonal';
  if(diagonal&&!found.allClear)steps.unshift([{uid:state.ids[plan.index],line:true}]);
- if(!await delay(previewMs,token))return;
+ if(!await (track?waitForLink(track.start,previewMs,token):delay(previewMs,token)))return;
  const interval=found.allClear?LINK_BEAT_MS:plan.axis==='wave'?80:diagonal?65:55;
  fireItems($('#board'),blasts,interval,columns,state.rules.rows);
  const feverMultiplier=ids.length?addCombo(1):(battleElapsed()<state.feverUntil?state.rules.feverMultiplier:1);
@@ -351,6 +351,12 @@ function clearGroups(found){
  if(extras.size)groups.push({cells:[...extras],item:true});
  return groups;
 }
+// Schedule link beats against their start time instead of rounding each delay up to 20ms.
+async function waitForLink(start,ms,token){
+ const left=start+ms-clock();
+ if(left>0)await new Promise(resolve=>setTimeout(resolve,left));
+ return delay(0,token);
+}
 function createLinkClock(){return {start:performance.now(),beat:-1,at:0}}
 function startLink(group,track){
  const board=$('#board'),cols=state.rules.columns;
@@ -373,7 +379,7 @@ async function previewClearWave(groups,token,previewMs,track){
  $('#board').dataset.previewGroups=groups.length;
  $('#board').dataset.previewMs=previewMs;
  state.events.push({type:'clearPreview',groups:groups.length,previewMs,t:battleElapsed()});
- return delay(previewMs,token);
+ return waitForLink(track.start,previewMs,token);
 }
 // One clock per match. Resolve by identity on every beat so live shifts
 // still move unbroken stones and overlapping matches never pop one twice.
@@ -396,7 +402,13 @@ async function popSteps(steps,interval,token,withSound,hitScore,track){
  if(!used.length){hitScore.fire();return true}
  const wave=state.wave,board=$('#board');
  for(const [beat,step] of steps.entries()){
-  if(track){track.beat=beat;track.at=performance.now()}
+  if(track){
+   const now=performance.now();
+   // Keep the cadence across small timer delays. Never rush through missed beats after a pause.
+   const target=beat?track.at+interval:track.start+FIRST_POP_MS;
+   track.beat=beat;
+   track.at=now-target>16?now:target;
+  }
   const hit=[],normal=[];
   for(const {uid,line} of step){
    const index=state.ids.indexOf(uid);
@@ -412,7 +424,8 @@ async function popSteps(steps,interval,token,withSound,hitScore,track){
    if(step.some(({uid})=>uid===last))hitScore.fire();
    if(withSound)tone('match');
   }
-  if(!await delay(interval,token)){hitScore.cancel();return false}
+  const next=track?waitForLink(track.at,interval,token):delay(interval,token);
+  if(!await next){hitScore.cancel();return false}
  }
  return true;
 }
@@ -711,4 +724,4 @@ updateLeaderOptions();startNew();renderHistory();
 
 
 
-document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 113':'액션 113')+(LINK_SPEED<1?' · 라인 12%':'')+'</span>');
+document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 114':'액션 114')+'</span>');
