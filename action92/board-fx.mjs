@@ -100,19 +100,23 @@ export function linkStones(board,group,columns,start=performance.now()){
  });
  const {duration,lag,pulseMs:sizeTime}=timing;
  const owner=Symbol('connection');
- const lit=[];
+ const lit=new Set();
+ const endpoint=nodes.get(order.at(-1));
  let highlighting=true,head=null;
+ function release(node){
+  if(!lit.delete(node))return;
+  const owners=linksByStone.get(node);
+  owners.delete(owner);
+  if(!owners.size){
+   node.classList.remove('link-lit','link-tip');
+   linksByStone.delete(node);
+  }else node.classList.toggle('link-tip',[...owners.values()].some(Boolean));
+ }
  function endHighlight(){
   if(!highlighting)return;
   highlighting=false;
-  for(const node of lit){
-   const owners=linksByStone.get(node);
-   owners.delete(owner);
-   if(!owners.size){
-    node.classList.remove('link-lit','link-tip');
-    linksByStone.delete(node);
-   }else node.classList.toggle('link-tip',[...owners.values()].some(Boolean));
-  }
+  // The last stone keeps its own light even after its last beam disappears.
+  for(const node of lit)if(node!==endpoint)release(node);
  }
  function tip(next){
   if(head===next)return;
@@ -132,31 +136,31 @@ export function linkStones(board,group,columns,start=performance.now()){
   node.style.setProperty('--link-tint',tint);
   if(!linksByStone.has(node))linksByStone.set(node,new Map());
   linksByStone.get(node).set(owner,false);
-  lit.push(node);
+  lit.add(node);
   node.classList.add('link-lit');
  }
  paint(board,(now,rect)=>{
-  // During bursts only the beams remain. Skip an edge once either endpoint is clearing.
+  // Only surviving endpoints can draw a beam. Track the tip by stone identity.
   const points=new Map(),elapsed=now-start,progress=(highlighting?timing.progress(elapsed):1)*(order.length-1);
   const front=order[Math.round(progress)];
   const size=rect.width/columns/54;
   let live=0;
   for(const [j,i] of order.entries()){
    const node=nodes.get(i);
-   if(!node?.isConnected||node.classList.contains('clearing'))continue;
+   if(!node?.isConnected||node.classList.contains('clearing')){release(node);continue}
    live++;
    if(node.classList.contains('in-preview')||travel(node))continue;
    const r=node.getBoundingClientRect();
    const x=r.left+r.width/2-rect.left,y=r.top+r.height/2-rect.top;
    points.set(i,{idx:Number(node.dataset.index),x,y});
-   if(!highlighting)continue;
+   if(!highlighting&&node!==endpoint)continue;
    const local=(elapsed-lag[j])/sizeTime;
    const amp=cl(local*2.14)*(.54+.46*sin(PI*cl(local)));
    glow(x,y+5*size,20*size,tint,amp*.39);
    glow(x,y,17*size,group.color===1?'#48dcff':core,(.38+.52*cl(1-Math.abs(progress-j)*2))*cl(1+(progress-j)*4));
   }
-  if(live<2){endHighlight();return false}
-  const focus=highlighting?points.get(front):null;
+  if(live<2&&!lit.has(endpoint)){endHighlight();return false}
+  const focus=points.get(front);
   tip(focus?nodes.get(front):null);
   if(focus&&head?.classList.contains('link-tip')){
    glow(focus.x,focus.y,30*size,tint,.55);
