@@ -254,6 +254,6 @@
 /* Focus follows the live tip, independently of the image's travel and pulse. */
 .tile.link-lit{transition:scale 55ms ease-out}
 .tile.link-lit.link-tip:not(.clearing):not(.travelling):not(.in-preview){scale:1.17;z-index:7}
-.tile.link-lit.link-tip:not(.clearing):not(.travelling):not(.in-preview)::before{animation:none;opacity:1}
+.tile.link-lit.link-tip:not(.clearing):not(.travelling):not(.in-preview)::before{animation:none;opacity:var(--tip-brightness,1)}
 .tile.reserved.charging:not(.link-lit):not(.clearing):not(.blast-source):not(.blast-target) img{animation:none;scale:1.08;filter:brightness(.88)}
 .score-flight[data-stage="hold"]{color:#fff1b0}

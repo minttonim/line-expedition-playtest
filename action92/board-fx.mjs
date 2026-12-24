@@ -87,6 +87,12 @@ export function previewTime(groups,columns){
 }
 // A stone can participate in a second match while the first is still glowing.
 const linksByStone=new WeakMap();
+function updateTip(node,owners){
+ const brightness=Math.max(0,...owners.values());
+ node.classList.toggle('link-tip',brightness>0);
+ if(brightness>0)node.style.setProperty('--tip-brightness',String(brightness));
+ else node.style.removeProperty('--tip-brightness');
+}
 export function linkStones(board,group,columns,start=performance.now()){
  const {edges,order}=connectedShapeTrace(group.cells,columns);
  if(!edges.length)return;
@@ -98,33 +104,35 @@ export function linkStones(board,group,columns,start=performance.now()){
   const a=position.get(i),b=position.get(j);
   return {i:a<b?i:j,j:a<b?j:i,beat:Math.max(a,b)-1};
  });
- const {duration,lag,pulseMs:sizeTime}=timing;
+ const {lag,pulseMs:sizeTime}=timing;
  const owner=Symbol('connection');
  const lit=new Set();
  const endpoint=nodes.get(order.at(-1));
- let highlighting=true,head=null;
+ let highlighting=true,head=null,beatAt=0,broken=0;
  function release(node){
   if(!lit.delete(node))return;
   const owners=linksByStone.get(node);
   owners.delete(owner);
+  updateTip(node,owners);
   if(!owners.size){
-   node.classList.remove('link-lit','link-tip');
+   node.classList.remove('link-lit');
    linksByStone.delete(node);
-  }else node.classList.toggle('link-tip',[...owners.values()].some(Boolean));
+  }
  }
  function endHighlight(){
   if(!highlighting)return;
   highlighting=false;
+  beatAt=performance.now();
   // The last stone keeps its own light even after its last beam disappears.
   for(const node of lit)if(node!==endpoint)release(node);
  }
- function tip(next){
-  if(head===next)return;
-  for(const node of [head,next]){
+ function tip(next,brightness){
+  if(head===next&&(!next||linksByStone.get(next)?.get(owner)===brightness))return;
+  for(const node of new Set([head,next])){
    const owners=linksByStone.get(node);
    if(!owners?.has(owner))continue;
-   owners.set(owner,node===next);
-   node.classList.toggle('link-tip',[...owners.values()].some(Boolean));
+   owners.set(owner,node===next?brightness:0);
+   updateTip(node,owners);
   }
   head=next;
  }
@@ -135,7 +143,7 @@ export function linkStones(board,group,columns,start=performance.now()){
   node.style.setProperty('--link-time',sizeTime+'ms');
   node.style.setProperty('--link-tint',tint);
   if(!linksByStone.has(node))linksByStone.set(node,new Map());
-  linksByStone.get(node).set(owner,false);
+  linksByStone.get(node).set(owner,0);
   lit.add(node);
   node.classList.add('link-lit');
  }
@@ -144,6 +152,13 @@ export function linkStones(board,group,columns,start=performance.now()){
   const points=new Map(),elapsed=now-start,progress=(highlighting?timing.progress(elapsed):1)*(order.length-1);
   const front=order[Math.round(progress)];
   const size=rect.width/columns/54;
+  // Follow the actual burst beats. A shorter row finishes its fade independently.
+  if(!highlighting){
+   const count=order.reduce((n,i)=>n+Number(nodes.get(i)?.classList.contains('clearing')),0);
+   if(count>broken){if(broken)beatAt=now;broken=count}
+  }
+  const fade=highlighting?0:cl((Math.max(0,broken-1)+cl((now-beatAt)/LINK_BEAT_MS))/(order.length-1));
+  const brightness=1-.9*fade;
   let live=0;
   for(const [j,i] of order.entries()){
    const node=nodes.get(i);
@@ -155,16 +170,18 @@ export function linkStones(board,group,columns,start=performance.now()){
    points.set(i,{idx:Number(node.dataset.index),x,y});
    if(!highlighting&&node!==endpoint)continue;
    const local=(elapsed-lag[j])/sizeTime;
+   const strength=node===endpoint?brightness:1;
    const amp=cl(local*2.14)*(.54+.46*sin(PI*cl(local)));
-   glow(x,y+5*size,20*size,tint,amp*.39);
-   glow(x,y,17*size,group.color===1?'#48dcff':core,(.38+.52*cl(1-Math.abs(progress-j)*2))*cl(1+(progress-j)*4));
+   glow(x,y+5*size,20*size,tint,amp*.39*strength);
+   glow(x,y,17*size,group.color===1?'#48dcff':core,(.38+.52*cl(1-Math.abs(progress-j)*2))*cl(1+(progress-j)*4)*strength);
   }
   if(live<2&&!lit.has(endpoint)){endHighlight();return false}
   const focus=points.get(front);
-  tip(focus?nodes.get(front):null);
+  tip(focus?nodes.get(front):null,brightness);
   if(focus&&head?.classList.contains('link-tip')){
-   glow(focus.x,focus.y,30*size,tint,.55);
-   glow(focus.x,focus.y,13*size,core,.68);
+   glow(focus.x,focus.y,30*size,tint,.55*brightness);
+   glow(focus.x,focus.y,13*size,core,.68*brightness);
+   if(progress===order.length-1)glow(focus.x,focus.y,22*size,core,brightness*brightness);
   }
   for(const {i,j,beat} of segments){
    if(progress<=beat)continue;
@@ -179,7 +196,7 @@ export function linkStones(board,group,columns,start=performance.now()){
    const beam=g.createLinearGradient(0,-9,0,9);
    for(const [p,color] of [[0,tint+'00'],[.31,tint+'48'],[.425,tint+'cf'],[.465,core],[.535,core],[.575,tint+'cf'],[.69,tint+'48'],[1,tint+'00']])beam.addColorStop(p,color);
    g.fillStyle=beam;g.fillRect(0,-9,len*part/size,18);
-   if(highlighting&&(part<1||beat===order.length-2))glow(len*part/size,0,22,core,cl((duration*1.12-elapsed)/(duration*.18)));
+   if(highlighting&&part<1)glow(len*part/size,0,22,core,1);
    g.restore();
   }
   return true;
