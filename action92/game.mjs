@@ -1,7 +1,7 @@
 import {canFinishSettlement,readyAtTimeUp,canStartFinisher} from './settlement.mjs?v=action95';
 import {showExtraPuzzleVFX,showForge} from './extra-vfx.mjs?v=action92';
 import * as standardRoster from './roster.mjs?v=action89';
-import {blastPlan,timeBlasts,landing,linkStones,fireItems} from './board-fx.mjs?v=action107';
+import {blastPlan,timeBlasts,landing,linkStones,fireItems,previewTime,LINK_BEAT_MS} from './board-fx.mjs?v=action108';
 import {connectedShapeTrace,burstSteps} from './shape-trace.mjs?v=action97';
 import {SHAPE_RECIPES,ALL_CLEAR_RECIPE} from './recipes.mjs?v=action89';
 import {createComboState,comboFraction,comboCount,beginComboProcessing,addComboHit,endComboProcessing} from './combo.mjs?v=action91';
@@ -17,7 +17,7 @@ const finalDemo=sample==='last';
 const fxDemo=new Map([['mixed',[1055,21,'3개와 4개 동시 연결']],['line',[11499,20,'직선 연결']],['bomb',[108,22,'폭탄']],['cross',[26,22,'십자 폭발']]]).get(sample);
 const historyKey=fxDemo?'fx104-'+sample:sample==='lines'?'line-burst-demo-'+(lab?'lab':'base'):finalDemo?'line-last-skill-demo-'+(lab?'lab':'base'):lab?'skill-lab-history-v1':'line-lab-history-v1';
 
-import {DEFAULT_RULES,seededRandom,newBoard,adjacent,swap,shift,detect,detectPrepared,openMatchWindow,detectSkillMatch,detectSkillClear,collapse,scoreDetection,rating} from './rules.mjs?v=action98';
+import {DEFAULT_RULES,seededRandom,newBoard,adjacent,swap,shift,detect,detectPrepared,openMatchWindow,detectSkillMatch,detectSkillClear,collapse,scoreDetection,rating} from './rules.mjs?v=action108';
 import {stoneSrc,captureStones,animateStones,burst,projectile,phaseAnnouncement,actionAnnouncement,countdown,motionTime} from './effects.mjs?v=action105';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const names=['불','물','풀','빛','어둠','서리','폭탄','십자 폭발','시간 보너스'],modeNames={adjacent:'인접 교환',free:'자유 교환',shift:'행·열 밀기'},modeDescriptions={adjacent:'가까운 두 블록의 위치를 바꿔 작은 해법을 찾습니다.',free:'멀리 떨어진 두 블록도 바꿔 긴 라인을 설계합니다.',shift:'전투에서는 가로줄이나 세로줄을 한 칸씩 밀어요. 끝의 돌은 반대편으로 돌아와요.'},hints={adjacent:'이웃한 두 돌을 탭하거나 드래그',free:'자유 교환 · 마지막 이동 1초 후 발동',shift:'행·열 밀기 · 상하좌우로 한 줄씩 이동'};
@@ -269,7 +269,7 @@ if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyP
   labFx.showEclipse($('#board'),plan.cells,stoneSrc(plan.from));
   state.visualUntil=Math.max(state.visualUntil,clock()+850);
  }else showPuzzleVFX(hero,'main',plan.shapeCells||plan.cells,plan.index??index);
- $('#statusText').textContent=SKILLS[hero].name+(plan.patternName?' · '+plan.patternName+' 조립!':plan.paired?' · 두 폭탄 연결!':plan.axis==='eclipse'?' · '+names[plan.from]+' '+plan.cells.length+'개 → 어둠':plan.kind==='createItems'?' · 폭탄 + 십자 제작!':' 발동!');for(const i of plan.shapeCells||plan.cells){const cell=$('#board [data-index="'+i+'"]'),cls=plan.kind==='reorder'?'skill-gathered':'skill-forged';cell?.classList.add(cls);if(plan.kind==='createItems')cell?.querySelector('img').animate([{transform:'scale(.3)',filter:'brightness(1.8)'},{transform:'scale(1.22)',filter:'brightness(1.3)',offset:.6},{transform:'scale(1)',filter:'brightness(1)'}],{duration,easing:'ease-out'});setTimeout(()=>cell?.classList.remove(cls),1300);}state.events.push({type:'puzzleSkill',hero,plan,before,after:state.board.slice()});auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice(),idsBefore:[...previous.keys()],idsAfter:state.ids.slice()});renderHUD();if(!await delay(duration,token))return;}else{const found=detectSkillClear(detectionBoard(),state.rules,plan.cells),cells=found.allCells.filter(i=>!state.pendingVisual.has(state.ids[i])),ids=cells.map(i=>state.ids[i]),colors=cells.map(i=>state.board[i]);openWave(found,1);state.wave.skillIds=new Set(ids);for(const item of found.items||[])if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;mark(cells,'reserved');mark(cells,'skill-pending');const blasts=blastPlan(found,state.ids,new Set(ids),state.rules.columns);anticipateItems(blasts,180);if(plan.axis==='wave')labFx.showWave($('#board'),plan.path);else if(plan.axis==='diagonal')labFx.showRadiance($('#board'),plan);else showPuzzleVFX(hero,'main',cells,index);const endLink=found.allClear?linkStones($('#board'),{cells,ids,color:3},state.rules.columns,180):null;
+ $('#statusText').textContent=SKILLS[hero].name+(plan.patternName?' · '+plan.patternName+' 조립!':plan.paired?' · 두 폭탄 연결!':plan.axis==='eclipse'?' · '+names[plan.from]+' '+plan.cells.length+'개 → 어둠':plan.kind==='createItems'?' · 폭탄 + 십자 제작!':' 발동!');for(const i of plan.shapeCells||plan.cells){const cell=$('#board [data-index="'+i+'"]'),cls=plan.kind==='reorder'?'skill-gathered':'skill-forged';cell?.classList.add(cls);if(plan.kind==='createItems')cell?.querySelector('img').animate([{transform:'scale(.3)',filter:'brightness(1.8)'},{transform:'scale(1.22)',filter:'brightness(1.3)',offset:.6},{transform:'scale(1)',filter:'brightness(1)'}],{duration,easing:'ease-out'});setTimeout(()=>cell?.classList.remove(cls),1300);}state.events.push({type:'puzzleSkill',hero,plan,before,after:state.board.slice()});auditResolution({stage:'puzzleSkill',hero,plan,before,after:state.board.slice(),idsBefore:[...previous.keys()],idsAfter:state.ids.slice()});renderHUD();if(!await delay(duration,token))return;}else{const found=detectSkillClear(detectionBoard(),state.rules,plan.cells),cells=found.allCells.filter(i=>!state.pendingVisual.has(state.ids[i])),ids=cells.map(i=>state.ids[i]),colors=cells.map(i=>state.board[i]);openWave(found,1);state.wave.skillIds=new Set(ids);for(const item of found.items||[])if(item.type===2&&!state.settling&&remaining()>0)state.deadline+=2000;mark(cells,'reserved');mark(cells,'skill-pending');const blasts=blastPlan(found,state.ids,new Set(ids),state.rules.columns);const previewMs=found.allClear?previewTime([found],state.rules.columns):180;anticipateItems(blasts,previewMs);if(plan.axis==='wave')labFx.showWave($('#board'),plan.path);else if(plan.axis==='diagonal')labFx.showRadiance($('#board'),plan);else showPuzzleVFX(hero,'main',cells,index);const endLink=found.allClear?startLink({allClear:true,color:3},performance.now()):null;
  const columns=state.rules.columns;
  const ordered=cells.slice().sort((a,b)=>a-b);
  const paths=[];
@@ -290,8 +290,8 @@ if(['convert','reorder','createItems'].includes(plan.kind)){const applied=applyP
  const steps=burstSteps(paths,columns);
  const diagonal=plan.axis==='diagonal';
  if(diagonal&&!found.allClear)steps.unshift([{uid:state.ids[plan.index],line:true}]);
- if(!await delay(180,token))return;
- const interval=plan.axis==='wave'?80:diagonal?65:55;
+ if(!await delay(previewMs,token))return;
+ const interval=found.allClear?LINK_BEAT_MS:plan.axis==='wave'?80:diagonal?65:55;
  fireItems($('#board'),blasts,interval,columns,state.rules.rows);
  endLink?.();
  const feverMultiplier=ids.length?addCombo(1):(battleElapsed()<state.feverUntil?state.rules.feverMultiplier:1);
@@ -336,10 +336,37 @@ function anticipateItems(plan,previewMs){
  }
  return plan;
 }
-function clearGroups(found){if(found.allClear)return[{color:3,cells:found.allCells,axis:'connected',item:false,allClear:true,recipe:ALL_CLEAR_RECIPE}];const normal=found.allCells.filter(i=>!(found.itemCells||[]).includes(i)),left=new Set(normal),groups=[];while(left.size){const seed=left.values().next().value,cells=[seed],color=state.board[seed];left.delete(seed);for(let k=0;k<cells.length;k++)for(const j of [...left])if(state.board[j]===color&&adjacent(cells[k],j,state.rules.columns)){left.delete(j);cells.push(j);}const recipe=found.groups?.find(g=>g.cells.some(i=>cells.includes(i))&&g.multiplier>1);groups.push({color,cells,axis:'connected',item:false,recipe:recipe?{name:recipe.name,multiplier:recipe.multiplier}:null});}const extra=found.allCells.filter(i=>(found.itemCells||[]).includes(i));if(extra.length)groups.push({cells:extra,item:true});return groups;}
+function clearGroups(found){
+ if(found.allClear)return [{color:3,cells:found.allCells,allClear:true,recipe:ALL_CLEAR_RECIPE}];
+ const extras=new Set(found.itemCells);
+ const left=new Set(found.allCells.filter(i=>!extras.has(i))),groups=[];
+ while(left.size){
+  const seed=left.values().next().value,cells=[seed],color=state.board[seed];
+  left.delete(seed);
+  for(const i of cells)for(const j of left){
+   if(state.board[j]===color&&adjacent(i,j,state.rules.columns)){left.delete(j);cells.push(j)}
+  }
+  const recipe=found.groups?.find(g=>g.cells.includes(seed));
+  groups.push({color,cells,recipe});
+ }
+ if(extras.size)groups.push({cells:[...extras],item:true});
+ return groups;
+}
+function startLink(group,start){
+ const board=$('#board'),cols=state.rules.columns;
+ if(!group.allClear)return linkStones(board,group,cols,start);
+ // Full boards already burst in parallel rows. Trace those same rows together.
+ const ends=[];
+ for(let i=0;i<state.rules.rows;i++){
+  const cells=Array.from({length:cols},(_,j)=>i*cols+j);
+  ends.push(linkStones(board,{cells,ids:cells.map(k=>state.ids[k]),color:group.color},cols,start));
+ }
+ return ()=>ends.forEach(end=>end?.());
+}
 async function previewClearWave(groups,token,previewMs){
+ const start=performance.now();
  for(const group of groups){
-  if(!group.item)group.endLink=linkStones($('#board'),group,state.rules.columns);
+  if(!group.item)group.endLink=startLink(group,start);
   mark(group.ids.map(uid=>state.ids.indexOf(uid)).filter(i=>i>=0),'charging');
  }
  auditResolution({stage:'clearPreview',at:clock(),groups:groups.length,previewMs});
@@ -395,20 +422,20 @@ async function clearTogether(groups,owner,token,blasts,hitScore){
   let ids=group.ids.filter(uid=>owner.has(uid));
   if(!ids.length)continue;
   if(group.allClear)ids.sort((a,b)=>state.ids.indexOf(a)-state.ids.indexOf(b));
-  else if(group.recipe){
+  else if(!group.item){
    const cells=ids.map(uid=>state.ids.indexOf(uid)).filter(i=>i>=0);
    ids=connectedShapeTrace(cells,state.rules.columns).order.map(i=>state.ids[i]);
   }
   paths.push({...group,ids});
  }
  if(!paths.length){hitScore.fire();return true}
- const main=paths.find(g=>g.recipe)||paths[0];
+ const main=paths.find(g=>!g.item)||paths[0];
  const count=paths.filter(g=>!g.item).length;
  const label=main.recipe?main.recipe.name+' ×'+main.recipe.multiplier:names[main.color];
  $('#statusText').textContent=count>1?count+'개 동시 연결 · '+owner.size+'개 제거'
   :main.item?'아이템 범위에 닿은 블록 제거':label+' '+main.ids.length+'개 연결';
  const steps=burstSteps(paths,state.rules.columns);
- const interval=main.recipe?70:60;
+ const interval=LINK_BEAT_MS;
  fireItems($('#board'),blasts,interval,state.rules.columns,state.rules.rows);
  return popSteps(timeBlasts(steps,blasts),interval,token,true,hitScore);
 }
@@ -448,7 +475,7 @@ async function playMatch(found,chain,token,owned=found.allCells){
  if(found.lineCells.length){mark(found.lineCells,'line');$('#battleBanner').textContent=score.recipe?`${score.recipe} · LINE ${Math.max(...found.lines.map(x=>x.cells.length))}`:`LINE ${Math.max(...found.lines.map(x=>x.cells.length))}`;state.lineCount+=found.lines.length;}
  if(found.matchCells.length){mark(found.allCells,'match');state.matchCount+=found.small.length;}
  if(remaining()<=0&&!state.settling)beginSettlement();
- const previewMs=groups.some(g=>g.recipe)?520:140;
+ const previewMs=previewTime(groups,state.rules.columns);
  const blasts=blastPlan(found,state.ids,owner,state.rules.columns);
  const ready=landing($('#board'),groups);
  if(ready){
@@ -627,12 +654,12 @@ for(let h=0;h<3;h++)$('#card'+h).onclick=()=>state.phase==='prep'?selectPrepSkil
 $$('input[name=mode],#comboToggle,#prepToggle,#prepDuration,#seedInput,#leaderChoice,[data-party-slot]').forEach(x=>x.addEventListener('change',()=>{$('.apply-note').textContent='변경한 조건은 다시 시작하면 적용돼요.';$('#prepDuration').disabled=!$('#prepToggle').checked;}));
 $$('[data-party-slot]').forEach(x=>x.addEventListener('change',updateLeaderOptions));
 $('#soundBtn').onclick=()=>{sound=!sound;$('#soundBtn').textContent=sound?'소리 끄기 ♫':'소리 켜기 ♪';$('#soundBtn').setAttribute('aria-pressed',String(sound));if(sound)tone('line');};
-function openRecipeBook(){if(!state.finished&&!state.paused)pause();const cards=SHAPE_RECIPES.map(recipe=>'<article class="recipe-card"><header><b>'+recipe.name+'</b><strong>×'+recipe.multiplier+'</strong></header><div class="recipe-pattern" style="grid-template-columns:repeat('+recipe.pattern[0].length+',1fr)">'+recipe.pattern.join('').split('').map(value=>'<i class="'+(value==='#'?'filled':'empty')+'"></i>').join('')+'</div></article>').join('');showDialog('<p class="eyebrow">SHAPE BONUS</p><h2>모양 족보</h2><div class="recipe-jackpot"><b>최상위 · 올 클리어 ×6</b><p>아이템 연쇄를 포함해 한 번에 판의 모든 돌을 제거하면 발동해요. 다른 족보 대신 최고 보너스를 적용해요.</p></div><p>같은 색 돌로 모양을 만들면 보너스! 회전·좌우 반전도 인정돼요. 빈칸에는 다른 색이나 아이템을 두세요.</p><div class="recipe-book">'+cards+'</div><p>직선 3개가 먼저 완성되어야 터져요. 특수 모양은 돌 하나당 70점의 라인 공격으로 계산해요. 연결마다 가장 높은 족보 하나를 적용하고, 콤보·피버 보너스를 추가로 곱해요.</p><p>기본 족보: 직선4 ×1.2 · 직선5 ×1.5 · 장창 ×2 · L자 ×1.8 · T자 ×2.2 · 십자 ×2.8 · 2×2 포함 ×1.6 · 연결7 ×1.7 · 연결8 이상 ×2.4</p>');}
+function openRecipeBook(){if(!state.finished&&!state.paused)pause();const cards=[{name:'직선 3',multiplier:1,pattern:['###']},{name:'직선 4',multiplier:1.2,pattern:['####']},...SHAPE_RECIPES].map(recipe=>'<article class="recipe-card"><header><b>'+recipe.name+'</b><strong>×'+recipe.multiplier+'</strong></header><div class="recipe-pattern" style="grid-template-columns:repeat('+recipe.pattern[0].length+',1fr)">'+recipe.pattern.join('').split('').map(value=>'<i class="'+(value==='#'?'filled':'empty')+'"></i>').join('')+'</div></article>').join('');showDialog('<p class="eyebrow">SHAPE BONUS</p><h2>모양 족보</h2><div class="recipe-jackpot"><b>최상위 · 올 클리어 ×6</b><p>아이템 연쇄를 포함해 한 번에 판의 모든 돌을 제거하면 발동해요. 다른 족보 대신 최고 보너스를 적용해요.</p></div><p>같은 색 돌 3개를 일렬로 놓으면 첫 족보가 완성돼요. 회전·좌우 반전도 인정돼요. 빈칸에는 다른 색이나 아이템을 두세요.</p><div class="recipe-book">'+cards+'</div><p>직선 3개가 먼저 완성되어야 터져요. 특수 모양은 돌 하나당 70점의 라인 공격으로 계산해요. 연결마다 가장 높은 족보 하나를 적용하고, 콤보·피버 보너스를 추가로 곱해요.</p><p>직선 3 ×1 · 직선 4 ×1.2 · 직선 5 ×1.5 · 장창 ×2 · L자 ×1.8 · T자 ×2.2 · 십자 ×2.8 · 2×2 포함 ×1.6 · 연결7 ×1.7 · 연결8 이상 ×2.4</p>');}
 const recipeBookButton=document.createElement('button');recipeBookButton.id='recipeBookBtn';recipeBookButton.className='quiet-btn';recipeBookButton.textContent='모양 족보 ▦';recipeBookButton.onclick=openRecipeBook;document.querySelector('.under-phone').append(recipeBookButton);
 $('#newCompanionsBtn').onclick=()=>{[3,4,5].forEach((h,slot)=>$('#partySlot'+slot).value=h);updateLeaderOptions();$('#leaderChoice').value='0';startNew();if(lab)$('.game').scrollIntoView({block:'center'});else $('.play-area').scrollIntoView({behavior:'smooth',block:'start'});};
 $('#roleMixBtn').onclick=()=>{(lab?[3,2,5]:[1,2,5]).forEach((h,slot)=>$('#partySlot'+slot).value=h);updateLeaderOptions();$('#leaderChoice').value='0';startNew();if(lab)$('.game').scrollIntoView({block:'center'});else $('.play-area').scrollIntoView({behavior:'smooth',block:'start'});};
 $('#heroGuideBtn').onclick=()=>{resumeAfterHelp=!state.finished&&!state.paused;if(resumeAfterHelp)pause();showDialog('<p class="eyebrow">COMPANION SKILLS</p><h2>6속성 원정대</h2><div class="hero-guide">'+HEROES.map((h,i)=>'<article><img src="assets/'+h.id+(i<3?'':'-v74')+'.png" alt="'+h.name+'"><div><h3>'+h.attribute+' · '+h.name+'</h3><p><b>리더</b> '+allPrep[i].name+'<br>'+allPrep[i].description+'</p><p><b>전투 · '+allSkills[i].role+'</b> '+allSkills[i].name+'<br>'+allSkills[i].description+'</p></div></article>').join('')+'</div><p>리더는 준비 시작 시 1회 자동 발동. 전투 스킬은 초당 3% + 자기 속성 제거당 8%로 충전해요. 직접 지운 돌로 자기 게이지는 충전하지 않아요. 시간이 끝나면 남은 READY 스킬이 자동으로 이어져요.</p>');};
-$('#helpBtn').onclick=()=>{resumeAfterHelp=!state.finished&&!state.paused;if(resumeAfterHelp)pause();showDialog('<p class="eyebrow">HOW TO PLAY</p><h2>한 수를 남겨두는 퍼즐</h2><p>같은 색 <b>5개 이상의 직선</b>은 강한 라인 공격, <b>3~4개 직선</b>은 짧은 공격이에요. 3개 이상 직선이 완성되면 상하좌우로 이어진 같은 색 돌도 함께 터져요. 대각선은 제외하며, 5개 이상 직선의 라인 보너스는 유지됩니다.</p><h3>모양 족보 보너스</h3><p>계단·번개·U자·H자·고리·왕관·삼지창·마법진·다이아몬드를 추가했어요. 게임 아래의 모양 족보 버튼에서 실제 모양과 배점을 볼 수 있어요.</p><p>직선 4 ×1.2 · 직선 5 ×1.5 · 장창(직선 6 이상) ×2<br>L자 ×1.8 · T자 ×2.2 · 십자 ×2.8<br>사각 고리(2×2 포함) ×1.6 · 긴 연결(7개) ×1.7 · 대연결(8개 이상) ×2.4</p><p>L·T·십자는 중심에서 각 방향으로 2칸 이상의 팔이 필요해요. 같은 색 연결마다 가장 높은 족보 하나만 적용하고, 콤보·피버 배수는 그 뒤에 곱해요. 사각형만으로는 터지지 않고 직선 3개 조건이 먼저 필요해요.</p><h3>준비와 전투 조작</h3><p>준비 중에는 원하는 두 돌을 자유롭게 바꿔요. 전투의 기본 조작은 <b>행·열 밀기</b>예요. 돌을 좌우로 밀면 가로줄이, 위아래로 밀면 세로줄이 한 칸씩 움직여요. 끝의 돌은 반대편으로 돌아와요.</p><p>터지기 전까지 빛나는 돌도 밀 수 있어요. 그 돌로 새 줄을 만들면 콤보가 추가돼요. 같은 돌끼리 만든 줄은 한 번만 인정해요.</p><h3>비교용 전투 조작</h3><p><b>인접 교환</b>은 이웃한 두 돌을 바꿔요.<br><b>자유 교환</b>은 원하는 두 돌을 탭하거나 드래그해요. 마지막 교환 후 1초 동안 다른 돌도 옮길 수 있어요. 다시 교환하면 노란 선이 처음부터 줄어들고, 터질 돌이 조금씩 커져요.</p><h3>콤보와 피버</h3><p>한꺼번에 터진 묶음은 1콤보, 낙하 후 다시 터지면 +1이에요. 제거와 낙하가 끝나면 다음 콤보까지 4초가 주어져요. 카드 옆 COMBO 아래에서 남은 시간을 볼 수 있어요. 5콤보부터 8초 동안 피해가 2배예요.</p><h3>캐릭터 스킬</h3><p>돌을 지우거나 시간이 지나면 게이지가 차요. READY! 카드를 누르면 스킬이 발동합니다. 0초에는 마지막 조작과 예약한 공격을 마치고 남은 READY 스킬을 왼쪽부터 한 번씩 사용해요. 대상이 없으면 건너뛰어요. 스킬로 직접 만든 조합은 터지지만, 낙하 후에는 올 클리어 ×6만 인정해요.<br> 기사: 불 전체 제거 · 마법사: '+(lab?'굽이치는 물결':'세로 물결')+' · 정찰병: 풀 모아 족보 조립 · '+(lab?'사제는 빛으로 X자 제거 · 주술사는 한 색을 전부 어둠으로 변환 · 수호자는 함께 터지는 빙폭탄 2개 제작.':'사제는 십자 제거 · 주술사는 3×3 제거 · 수호자는 폭탄과 십자 아이템 제작.')+' 6명 중 서로 다른 3명을 편성할 수 있어요. 대상은 자동으로 선택돼요. 숲의 집결은 풀 3개 이상이 필요하고, 수호자는 일반 돌 2개가 필요해요. 재배치와 아이템 제작 자체로는 점수가 오르지 않고, 실제 제거될 때 콤보·점수를 얻어요. 별도 쿨타임 없이 게이지 100%면 사용할 수 있어요. 초당 3%, 자기 속성 돌을 실제로 제거하면 개당 8%가 충전돼요. 스킬이 직접 지운 돌은 사용한 캐릭터 자신을 충전하지 않아요.</p><h3>준비와 전투</h3><p>준비 중에는 자유 배치가 가능하고 자동 매치는 일어나지 않아요. 아래 설정에서 준비 리더를 선택하면 준비 시작 때 그 캐릭터의 준비 스킬이 자동으로 1회 발동해요. 준비 시간이 끝나면 자동으로 전투가 시작돼요. 60초 안에 적 HP를 모두 깎으면 승리합니다.</p><p>같은 판 번호는 같은 초기판을 만듭니다. 같은 조건으로 비교해 보고 결과 화면에서 느낌을 남겨 주세요. 별 시간 기준과 피해 수치는 검증용 초안입니다.</p>');};
+$('#helpBtn').onclick=()=>{resumeAfterHelp=!state.finished&&!state.paused;if(resumeAfterHelp)pause();showDialog('<p class="eyebrow">HOW TO PLAY</p><h2>한 수를 남겨두는 퍼즐</h2><p>기본 족보는 같은 색 <b>직선 3개</b>예요. 5개 이상을 일렬로 이으면 강한 라인 공격이 나가요. 3개 이상 직선이 완성되면 상하좌우로 이어진 같은 색 돌도 함께 터져요. 대각선은 제외하며, 5개 이상 직선의 라인 보너스는 유지됩니다.</p><h3>모양 족보 보너스</h3><p>계단·번개·U자·H자·고리·왕관·삼지창·마법진·다이아몬드를 추가했어요. 게임 아래의 모양 족보 버튼에서 실제 모양과 배점을 볼 수 있어요.</p><p>직선 3 ×1 · 직선 4 ×1.2 · 직선 5 ×1.5 · 장창(직선 6 이상) ×2<br>L자 ×1.8 · T자 ×2.2 · 십자 ×2.8<br>사각 고리(2×2 포함) ×1.6 · 긴 연결(7개) ×1.7 · 대연결(8개 이상) ×2.4</p><p>L·T·십자는 중심에서 각 방향으로 2칸 이상의 팔이 필요해요. 같은 색 연결마다 가장 높은 족보 하나만 적용하고, 콤보·피버 배수는 그 뒤에 곱해요. 사각형만으로는 터지지 않고 직선 3개 조건이 먼저 필요해요.</p><h3>준비와 전투 조작</h3><p>준비 중에는 원하는 두 돌을 자유롭게 바꿔요. 전투의 기본 조작은 <b>행·열 밀기</b>예요. 돌을 좌우로 밀면 가로줄이, 위아래로 밀면 세로줄이 한 칸씩 움직여요. 끝의 돌은 반대편으로 돌아와요.</p><p>터지기 전까지 빛나는 돌도 밀 수 있어요. 그 돌로 새 줄을 만들면 콤보가 추가돼요. 같은 돌끼리 만든 줄은 한 번만 인정해요.</p><h3>비교용 전투 조작</h3><p><b>인접 교환</b>은 이웃한 두 돌을 바꿔요.<br><b>자유 교환</b>은 원하는 두 돌을 탭하거나 드래그해요. 마지막 교환 후 1초 동안 다른 돌도 옮길 수 있어요. 다시 교환하면 노란 선이 처음부터 줄어들고, 터질 돌이 조금씩 커져요.</p><h3>콤보와 피버</h3><p>한꺼번에 터진 묶음은 1콤보, 낙하 후 다시 터지면 +1이에요. 제거와 낙하가 끝나면 다음 콤보까지 4초가 주어져요. 카드 옆 COMBO 아래에서 남은 시간을 볼 수 있어요. 5콤보부터 8초 동안 피해가 2배예요.</p><h3>캐릭터 스킬</h3><p>돌을 지우거나 시간이 지나면 게이지가 차요. READY! 카드를 누르면 스킬이 발동합니다. 0초에는 마지막 조작과 예약한 공격을 마치고 남은 READY 스킬을 왼쪽부터 한 번씩 사용해요. 대상이 없으면 건너뛰어요. 스킬로 직접 만든 조합은 터지지만, 낙하 후에는 올 클리어 ×6만 인정해요.<br> 기사: 불 전체 제거 · 마법사: '+(lab?'굽이치는 물결':'세로 물결')+' · 정찰병: 풀 모아 족보 조립 · '+(lab?'사제는 빛으로 X자 제거 · 주술사는 한 색을 전부 어둠으로 변환 · 수호자는 함께 터지는 빙폭탄 2개 제작.':'사제는 십자 제거 · 주술사는 3×3 제거 · 수호자는 폭탄과 십자 아이템 제작.')+' 6명 중 서로 다른 3명을 편성할 수 있어요. 대상은 자동으로 선택돼요. 숲의 집결은 풀 3개 이상이 필요하고, 수호자는 일반 돌 2개가 필요해요. 재배치와 아이템 제작 자체로는 점수가 오르지 않고, 실제 제거될 때 콤보·점수를 얻어요. 별도 쿨타임 없이 게이지 100%면 사용할 수 있어요. 초당 3%, 자기 속성 돌을 실제로 제거하면 개당 8%가 충전돼요. 스킬이 직접 지운 돌은 사용한 캐릭터 자신을 충전하지 않아요.</p><h3>준비와 전투</h3><p>준비 중에는 자유 배치가 가능하고 자동 매치는 일어나지 않아요. 아래 설정에서 준비 리더를 선택하면 준비 시작 때 그 캐릭터의 준비 스킬이 자동으로 1회 발동해요. 준비 시간이 끝나면 자동으로 전투가 시작돼요. 60초 안에 적 HP를 모두 깎으면 승리합니다.</p><p>같은 판 번호는 같은 초기판을 만듭니다. 같은 조건으로 비교해 보고 결과 화면에서 느낌을 남겨 주세요. 별 시간 기준과 피해 수치는 검증용 초안입니다.</p>');};
 $('#artBtn').onclick=()=>showDialog('<p class="eyebrow">SELECTED ARTWORK</p><h2>우리가 고른 시안</h2><div class="art-gallery"><img src="assets/art-reference.png" alt="최종 선택한 전투 및 블록 시안"><img src="assets/map-reference.png" alt="50스테이지 지역 맵 시안"></div><p>캐릭터는 선택한 시안에서 분리한 컷아웃, 조약돌은 원본 화면에서 잘라 사용했어요.</p>');
 $$('[data-view]').forEach(b=>b.onclick=()=>{if(b.dataset.view==='party'||b.dataset.view==='hero'){if(!state.finished&&!state.paused)pause();$('#partyEditor').scrollIntoView({behavior:'smooth',block:'center'});toast('동료 3명과 리더를 고르고 다시 시작해 주세요.');return;}pause();const views={map:['지역 지도','<div class="map-preview"><img src="assets/map-reference.png" alt="가로로 연결되는 50스테이지 맵"></div><p>맵은 방향을 확인하는 시안이에요. 이번 실험은 퍼즐 한 판에 집중합니다.</p>'],hero:['원정대의 영웅','<p>기사, 마법사, 정찰병의 공격력은 모든 실험에서 같게 고정했어요. 실제 게임에서는 여러 동료 중 3명을 편성합니다.</p>'],party:['3인 동료 편성','<p>불의 기사 · 물의 마법사 · 풀의 정찰병.<br>카드가 READY!가 되면 눌러 고유 스킬을 사용해요.</p>'],relic:['유물 도감','<p>실제 기획에서는 3별 유물을 모아 세트를 완성하면 기본 능력치가 올라갑니다. 비교 실험에서는 유물 보너스를 적용하지 않아요.</p>'],summon:['동료 수집','<p>동료 수집과 소환은 후속 범위예요. 지금은 기본 퍼즐의 재미를 확인합니다.</p>'],shop:['상점과 소모품','<p>반입 소모품과 현장 획득 도구는 후속 실험에서 추가합니다. 지금은 기본 조작을 같은 조건으로 비교해요.</p>']};const [title,content]=views[b.dataset.view];showDialog(`<h2>${title}</h2>${content}<p>창을 닫고 화면의 계속하기를 눌러 주세요.</p>`);});
 $('#infoDialog').addEventListener('close',()=>{
@@ -686,4 +713,4 @@ updateLeaderOptions();startNew();renderHistory();
 
 
 
-document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 107':'액션 107')+'</span>');
+document.querySelector('.under-phone').insertAdjacentHTML('beforeend','<span style="font-size:10px;white-space:nowrap">'+(finalDemo?'마지막 5초 체험':lab?'스킬 시안 108':'액션 108')+'</span>');

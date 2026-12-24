@@ -74,38 +74,30 @@ export function landing(board,groups){
  }
  return flights.length?Promise.allSettled(flights.map(a=>a.finished)):null;
 }
-// Match the original CSS ease-out (0, 0, .58, 1) for beam travel.
-// Use the inverse curve for the individual stone pulses.
-function easeOut(value,inverse=false){
- if(value<=0||value>=1)return cl(value);
- let lo=0,hi=1;
- for(let step=0;step<14;step++){
-  const u=(lo+hi)/2;
-  const x=u*u*(1.74-.74*u),y=u*u*(3-2*u);
-  if((inverse?y:x)<value)lo=u;
-  else hi=u;
- }
- const u=(lo+hi)/2;
- return inverse?u*u*(1.74-.74*u):u*u*(3-2*u);
+// One beat per new stone. A closing edge lights with the stone that closes it.
+export const LINK_BEAT_MS=60;
+export function linkTiming(count){
+ const duration=Math.max(0,count-1)*LINK_BEAT_MS;
+ return {duration,previewMs:Math.max(140,duration+20),pulseMs:100,
+  lag:Array.from({length:count},(_,j)=>Math.max(0,j*LINK_BEAT_MS-40)),
+  progress:elapsed=>cl(elapsed/Math.max(1,duration))};
 }
-export function linkTiming(recipe,count,skillMs){
- // Only the first destruction beat is shared by simultaneous matches.
- const duration=skillMs===undefined?(recipe?470:120):skillMs*418/520;
- const pulseMs=Math.min(214,(skillMs??(recipe?520:140))*.62);
- const lag=Array.from({length:count},(_,j)=>{
-  const fraction=j/Math.max(1,count-1);
-  return duration*(352/418)*(skillMs===undefined?easeOut(fraction,true):fraction);
- });
- return {duration,pulseMs,lag,progress:elapsed=>skillMs===undefined?easeOut(elapsed/duration):cl(elapsed/duration)};
+export function previewTime(groups,columns){
+ return linkTiming(Math.max(0,...groups.filter(g=>!g.item).map(g=>g.allClear?columns:g.cells.length))).previewMs;
 }
 // A stone can participate in a second match while the first is still glowing.
 const linksByStone=new WeakMap();
-export function linkStones(board,group,columns,skillMs){
+export function linkStones(board,group,columns,start=performance.now()){
  const {edges,order}=connectedShapeTrace(group.cells,columns);
  if(!edges.length)return;
  const nodes=new Map(group.cells.map((i,j)=>[i,tile(board,group.ids[j])]));
  const [tint,core]=palettes[group.color]||palettes[3];
- const start=performance.now(),timing=linkTiming(group.recipe,order.length,skillMs);
+ const timing=linkTiming(order.length);
+ const position=new Map(order.map((cell,j)=>[cell,j]));
+ const segments=edges.map(([i,j])=>{
+  const a=position.get(i),b=position.get(j);
+  return {i:a<b?i:j,j:a<b?j:i,beat:Math.max(a,b)-1};
+ });
  const {duration,lag,pulseMs:sizeTime}=timing;
  const owner=Symbol('connection');
  const lit=[];
@@ -145,9 +137,8 @@ export function linkStones(board,group,columns,skillMs){
  }
  paint(board,(now,rect)=>{
   if(!active)return false;
-  const points=new Map(),elapsed=now-start,progress=timing.progress(elapsed)*edges.length;
-  const edge=edges[Math.min(edges.length-1,Math.floor(progress))];
-  const front=edge[progress>=edges.length||progress%1>=.54?1:0];
+  const points=new Map(),elapsed=now-start,progress=timing.progress(elapsed)*(order.length-1);
+  const front=order[Math.round(progress)];
   const size=rect.width/columns/54;
   let live=0;
   for(const [j,i] of order.entries()){
@@ -170,19 +161,20 @@ export function linkStones(board,group,columns,skillMs){
    glow(focus.x,focus.y,30*size,tint,.55);
    glow(focus.x,focus.y,13*size,core,.68);
   }
-  for(let k=0;k<edges.length&&k<progress;k++){
-   const [i,j]=edges[k],a=points.get(i),b=points.get(j);
+  for(const {i,j,beat} of segments){
+   if(progress<=beat)continue;
+   const a=points.get(i),b=points.get(j);
    if(!a||!b)continue;
    const row=Math.floor(a.idx/columns),col=a.idx%columns;
    const dr=Math.floor(b.idx/columns)-row,dc=b.idx%columns-col;
    if(Math.abs(dr)+Math.abs(dc)!==1)continue;
    const len=Math.abs(dc?b.x-a.x:b.y-a.y);
-   const part=cl(progress-k);
+   const part=cl(progress-beat);
    g.save();g.translate(a.x,a.y);g.rotate(Math.atan2(dr,dc));g.scale(size,size);
    const beam=g.createLinearGradient(0,-9,0,9);
    for(const [p,color] of [[0,tint+'00'],[.31,tint+'48'],[.425,tint+'cf'],[.465,core],[.535,core],[.575,tint+'cf'],[.69,tint+'48'],[1,tint+'00']])beam.addColorStop(p,color);
    g.fillStyle=beam;g.fillRect(0,-9,len*part/size,18);
-   if(part<1||k===edges.length-1)glow(len*part/size,0,22,core,cl((duration*1.12-elapsed)/(duration*.18)));
+   if(part<1||beat===order.length-2)glow(len*part/size,0,22,core,cl((duration*1.12-elapsed)/(duration*.18)));
    g.restore();
   }
   return true;
